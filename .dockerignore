@@ -1,0 +1,17 @@
+.git
+.idea
+.vscode
+.venv
+venv
+**/__pycache__
+catboost_info
+
+# Dideli failai — jei reikia, prijunkite projektą kaip volume (-v)
+data/raw/images.tar.gz
+data/raw/images
+data/processed/clip_parts
+data/processed/preds
+data/processed/images_index.json
+data/processed/colors_partial.jsonl
+models/*.onnx
+models/*.joblib

@@ -1,0 +1,31 @@
+# --- Duomenų rinkinys ---
+# data/raw/properties.csv, descriptions.tar.gz, readme.txt — repozitorijoje (~11 MB).
+# Nuotraukos per didelės GitHub'ui (2,7 GB; failo limitas 100 MB) — python src/download_data.py
+data/raw/images.tar.gz
+data/raw/images/
+
+# --- Dideli modelių failai (> 100 MB GitHub limitas) ---
+models/*.onnx
+models/*.joblib
+models/*.cbm
+
+# --- Tarpiniai / perkuriami failai ---
+data/processed/clip_parts/
+data/processed/colors_partial.jsonl
+data/processed/images_index.json
+data/processed/preds/
+catboost_info/
+
+# Paliekami repozitorijoje (~35 MB), kad nereikėtų perskaičiuoti nuotraukų:
+#   data/processed/base.parquet, clip_scores.parquet, clip_mean_emb.npy,
+#   clip_mean_emb_refs.csv, colors.parquet
+
+# --- Python / IDE ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+.vscode/
+.idea/
+*.part
