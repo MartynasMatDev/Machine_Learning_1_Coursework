@@ -13,10 +13,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 PROC = ROOT / "data" / "processed"
 
-CV_EXPS = ["naive_ppm2", "ridge_tab", "rf_tab", "knn_reg", "lgb_basic", "lgb_feat", "lgb_loc", "lgb_text",
-           "lgb_knn", "lgb_colors", "lgb_clip", "lgb_full", "cat_full", "xgb_full", "mlp_full"]
-FINAL_EXPS = ["rf_tab", "knn_reg", "lgb_full", "cat_full", "xgb_full"]
-ENSEMBLE = ["lgb_full", "cat_full", "xgb_full", "knn_reg"]
+CV_EXPS = ["naive_ppm2", "ridge_tab", "rf_tab", "knn_reg",
+           # ablacija: kiekvienas žingsnis prideda po požymių grupę
+           "lgb_basic", "lgb_feat", "lgb_loc", "lgb_text", "lgb_tfidf", "lgb_geo", "lgb_knn", "lgb_colors",
+           "lgb_clip", "lgb_full", "lgb_clean", "lgb_sel",
+           # mokymo variantai ir kiti modeliai
+           "lgb_tuned", "lgb_q", "lgb_seeds", "lgb_sel_q", "cat_full", "cat_sel", "cat_q", "xgb_full", "mlp_full"]
+FINAL_EXPS = ["rf_tab", "knn_reg", "lgb_full", "lgb_sel", "lgb_q", "lgb_seeds", "lgb_sel_q",
+              "cat_full", "cat_sel", "cat_q", "xgb_full"]
+NN_EXPS = ["nn_mlp", "nn_huber", "nn_img", "nn_multi"]             # src/nn.py (reikia torch)
+ENSEMBLE_TREES = ["lgb_seeds", "lgb_q", "cat_sel", "cat_full", "cat_q", "xgb_full", "knn_reg"]
+ENSEMBLE = ["lgb_seeds", "lgb_q", "cat_sel", "cat_full", "xgb_full", "knn_reg"] + NN_EXPS
 
 
 def py(*args):
@@ -29,6 +36,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--skip-images", action="store_true")
     ap.add_argument("--only-train", action="store_true")
+    ap.add_argument("--tune", action="store_true", help="prieš treniravimą paleisti Optuna (src/tune.py)")
     a = ap.parse_args()
 
     if not a.only_train:
@@ -44,7 +52,20 @@ if __name__ == "__main__":
             if not (PROC / "colors.parquet").exists():
                 py("src/img_colors.py")
 
+    if a.tune or not (ROOT / "reports" / "best_params_lgb.json").exists():
+        py("src/tune.py", "--trials", "30")
     py("src/train.py", "--exp", *CV_EXPS)
     py("src/train.py", "--final", "--exp", *FINAL_EXPS)
-    py("src/ensemble.py", *ENSEMBLE)
-    print("\nRezultatai: reports/results.csv, reports/ensemble.json")
+    try:
+        import torch  # noqa: F401
+        have_torch = True
+    except ImportError:
+        have_torch = False
+        print("\n[!] torch neįdiegtas — neuroniniai tinklai praleidžiami (pip install torch)")
+    if have_torch:
+        py("src/nn.py", "--exp", *NN_EXPS)
+        py("src/nn.py", "--final", "--exp", *NN_EXPS)
+    py("src/ensemble.py", *(ENSEMBLE if have_torch else ENSEMBLE_TREES))
+    py("analysis/eda.py")                       # duomenų analizės grafikai → analysis/EDA.md
+    py("analysis/results_analysis.py")          # rezultatų grafikai → analysis/RESULTS.md
+    print("\nRezultatai: reports/results.csv, reports/ensemble.json, analysis/EDA.md, analysis/RESULTS.md")

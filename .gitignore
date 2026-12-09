@@ -4,21 +4,30 @@
 data/raw/images.tar.gz
 data/raw/images/
 
-# --- Dideli modelių failai (> 100 MB GitHub limitas) ---
-models/*.onnx
-models/*.joblib
-models/*.cbm
+# --- Modeliai (dideli; perkuriami: python run_all.py) ---
+models/clip/*.onnx
+models/trained/
+experiments/*/models/
 
 # --- Tarpiniai / perkuriami failai ---
 data/processed/clip_parts/
 data/processed/colors_partial.jsonl
 data/processed/images_index.json
+data/processed/clip_done_*.txt
+data/processed/text_tfidf.joblib
+data/processed/tune_folds.joblib
+data/processed/optuna_lgb.db*
 data/processed/preds/
+experiments/*/preds*/
+experiments/optuna_lgb.db*
 catboost_info/
+*.part
+# 160 MB — repozitorijoje laikomas dalimis clip_img_emb_part0.npy / part1.npy
+data/processed/nn/clip_img_emb.npy
 
-# Paliekami repozitorijoje (~35 MB), kad nereikėtų perskaičiuoti nuotraukų:
-#   data/processed/base.parquet, clip_scores.parquet, clip_mean_emb.npy,
-#   clip_mean_emb_refs.csv, colors.parquet
+# Paliekami repozitorijoje (~200 MB), kad nereikėtų perskaičiuoti nuotraukų:
+#   data/processed/base.parquet, clip_scores.parquet, clip_mean_emb.npy, clip_mean_emb_refs.csv,
+#   colors.parquet, nn/clip_img_emb_part*.npy, nn/clip_img_mask.npy
 
 # --- Python / IDE ---
 __pycache__/
@@ -28,4 +37,3 @@ venv/
 .ipynb_checkpoints/
 .vscode/
 .idea/
-*.part

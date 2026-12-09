@@ -12,7 +12,9 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+# PyTorch CPU versija (be ~2 GB CUDA bibliotekų), tada likusios bibliotekos
+RUN pip install torch --index-url https://download.pytorch.org/whl/cpu \
+    && pip install -r requirements.txt
 
 COPY . .
 

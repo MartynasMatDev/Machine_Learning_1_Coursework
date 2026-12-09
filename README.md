@@ -1,9 +1,90 @@
 # NT kainos prognozavimas — Real Estate Southern Spain 2024
 
 P176B104 Mašininio mokymo algoritmai, 1 inžinerinis projektas.
-Objekto kainos prognozė iš lentelės požymių, aprašymo teksto ir nuotraukų (CLIP + K-means spalvos).
+Ispanijos pietų (Costa del Sol) nekilnojamojo turto kainos prognozė iš **lentelės požymių, aprašymo teksto ir
+nuotraukų**: 12 022 objektai, 212 tūkst. nuotraukų.
 
-## Greitas startas
+**Pagrindinis modelis — medžių modelių (LightGBM, CatBoost, XGBoost, KNN) ir neuroninių tinklų (PyTorch, su
+nuotraukų dėmesio mechanizmu) ansamblis. Test MAPE 22,81 %**, MdAPE 16,03 %, R² (log) 0,872.
+
+![](analysis/figures/res_08_versiju_istorija.png)
+
+## Turinys
+
+- [Pagrindinis modelis](#pagrindinis-modelis)
+- [Repozitorijos struktūra](#repozitorijos-struktūra)
+- [Paleidimas](#paleidimas)
+- [Pipeline](#pipeline)
+- [Kas testuojama](#kas-testuojama)
+- [Metodika](#metodika) · [Duomenų apdorojimas](#duomenų-apdorojimas) · [Požymiai](#požymiai)
+- [Rezultatai](#rezultatai-5-fold-cv-n--10-223)
+- [Analizė ir grafikai](#analizė-ir-grafikai)
+- [Ankstesnės versijos](#ankstesnės-versijos)
+- [Šaltiniai](#šaltiniai)
+
+## Pagrindinis modelis
+
+```
+lentelė, tekstas, geografija, CLIP balai ─→ požymiai ─┬─ LightGBM (3 seed'ai)
+                                                      ├─ CatBoost ×2 · XGBoost · KNN (savas)
+16 nuotraukų (CLIP vektoriai) ───────────────────────┼─ NN MLP · NN Huber
+                                                      └─ NN su nuotraukų dėmesiu (img, multi)
+                                                                     │
+                                     svertinis vidurkis (svoriai parinkti pagal OOF MAPE)
+                                                                     │
+                                          × segmento daugiklis ─→ kainos prognozė
+```
+
+| | |
+|---|---|
+| Ansamblio nariai ir svoriai | `lgb_seeds` 0,22 · `nn_huber` 0,18 · `nn_img` 0,17 · `cat_sel` 0,15 · `nn_multi` 0,13 · `xgb_full` 0,06 · `cat_full` 0,05 · `nn_mlp` 0,03 |
+| Segmentų daugikliai | butai ×0,97 · namai ×0,97 · sklypai ×0,88 · komercinės / kita ×0,84 |
+| Test MAPE pagal segmentą | butai 17,0 % · namai 21,6 % · sklypai 43,5 % · komercinės / kita 50,5 % |
+| Kur aprašytas | `reports/ensemble.json` (svoriai, daugikliai, OOF ir test metrikos), `src/ensemble.py` |
+| Kaip atkurti | `python run_all.py --skip-images` |
+
+Visi svoriai ir daugikliai parinkti pagal kryžminės validacijos (OOF) prognozes; atidėtas test rinkinys
+(1 799 objektai) naudotas tik galutiniam įvertinimui.
+
+## Repozitorijos struktūra
+
+```
+├── README.md
+├── run_all.py                 # visas pipeline vienu paleidimu
+├── requirements.txt, Dockerfile, .dockerignore
+│
+├── src/                       # MAIN modelio kodas
+│   ├── config.py              # keliai, SEED, N_JOBS, USE_GPU
+│   ├── download_data.py       # duomenų ir CLIP modelių parsisiuntimas
+│   ├── prepare.py             # valymas, požymiai, fold'ai  → data/processed/base.parquet
+│   ├── geo.py                 # vietovė → savivaldybė → koordinatės (GeoNames)
+│   ├── images_index.py        # nuotraukų išpakavimas ir sąrašas
+│   ├── img_clip.py            # CLIP nuotraukų embedding'ai ir zero-shot balai
+│   ├── img_colors.py          # K-means spalvų požymiai (savas)
+│   ├── simple_tokenizer.py    # OpenAI CLIP tokenizeris (MIT licencija)
+│   ├── train.py               # medžių ir kt. modeliai: 5-fold CV, galutinis apmokymas
+│   ├── tune.py                # Optuna (LightGBM)
+│   ├── nn.py                  # neuroniniai tinklai (PyTorch)
+│   └── ensemble.py            # ansamblis
+│
+├── data/
+│   ├── raw/                   # properties.csv, descriptions.tar.gz, readme.txt (images.tar.gz — ne git'e)
+│   └── processed/             # base.parquet, CLIP ir spalvų požymiai, nn/ (nuotraukų vektoriai tinklams)
+│
+├── analysis/                  # duomenų ir rezultatų analizė
+│   ├── EDA.md, RESULTS.md     # ataskaitos su grafikais
+│   ├── eda.py, results_analysis.py, style.py
+│   └── figures/               # 18 grafikų (PNG)
+│
+├── reports/                   # MAIN rezultatai: results.csv, ensemble.json, Optuna
+├── models/                    # clip/ (ONNX), trained/ (.joblib) — žr. models/README.md
+├── experiments/               # ankstesnės versijos v1, v2 (rezultatai) — žr. experiments/README.md
+│
+├── backend/                   # FastAPI servisas (kuriamas)
+└── frontend/                  # vartotojo sąsaja (kuriama)
+```
+
+## Paleidimas
 
 ```bash
 git clone <repo-url> && cd <repo>
@@ -11,9 +92,25 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate      Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
 
-python run_all.py --skip-images        # naudoja repozitorijoje esančius nuotraukų požymius (~5–10 min)
+python run_all.py --skip-images        # naudoja repozitorijoje esančius nuotraukų požymius (~1 val. su CPU)
 # arba
 python run_all.py                      # viskas nuo nulio, įskaitant 2,7 GB nuotraukų apdorojimą
+```
+
+PyTorch be ~2 GB CUDA bibliotekų (jei nėra NVIDIA GPU):
+`pip install torch --index-url https://download.pytorch.org/whl/cpu` prieš `pip install -r requirements.txt`.
+
+Atskiri žingsniai:
+
+```bash
+python src/prepare.py                              # duomenų valymas ir požymiai
+python src/train.py --list                         # visi eksperimentai
+python src/train.py --exp lgb_seeds cat_sel        # 5-fold CV
+python src/nn.py --exp nn_img                      # neuroninis tinklas, 5-fold CV
+python src/train.py --final --exp lgb_seeds        # apmokyti ant viso train, prognozuoti test
+python src/ensemble.py lgb_seeds cat_sel nn_img    # ansamblis
+python analysis/eda.py                             # duomenų analizės grafikai
+python analysis/results_analysis.py                # rezultatų grafikai
 ```
 
 Repozitorijoje jau yra duomenų rinkinio lentelė ir aprašymai (`data/raw/`) bei apskaičiuoti
@@ -21,13 +118,13 @@ nuotraukų požymiai (`data/processed/`), todėl modeliams treniruoti **nieko pa
 Nuotraukos (`images.tar.gz`, 2,7 GB) ir CLIP ONNX modeliai į GitHub netelpa (failo limitas 100 MB) —
 jų reikia tik norint perskaičiuoti nuotraukų požymius; `run_all.py` juos parsisiunčia automatiškai.
 
-### Galingesnei įrangai
+### Galingesnei įrangai (GPU, daugiau branduolių)
 
 | Kintamasis | Reikšmė | Ką daro |
 |---|---|---|
 | `N_JOBS` | pvz. `16` | gijų skaičius (pagal nutylėjimą — visi branduoliai) |
-| `USE_GPU` | `1` | CatBoost / XGBoost ant GPU, CLIP per `onnxruntime-gpu` |
-| `MAX_IMGS` | pvz. `24` | kiek nuotraukų objektui naudoja CLIP (numatyta 8) |
+| `USE_GPU` | `1` | CatBoost / XGBoost / neuroniniai tinklai ant GPU, CLIP per `onnxruntime-gpu` |
+| `MAX_IMGS` | pvz. `24` | kiek nuotraukų objektui naudoja CLIP (numatyta 16) |
 | `IMG_ROOT` | kelias | kur išpakuotos nuotraukos (numatyta `data/raw/images`) |
 
 ```bash
@@ -40,18 +137,18 @@ USE_GPU=1 MAX_IMGS=24 python run_all.py
 GPU atveju vietoj `onnxruntime` įdiekite `onnxruntime-gpu`. Pakeitus `MAX_IMGS`, ištrinkite
 `data/processed/clip_parts/` ir `clip_scores.parquet`, kad CLIP būtų perskaičiuotas.
 
-## Paleidimas su Docker
+### Paleidimas su Docker
 
 Reikia tik [Docker Desktop](https://www.docker.com/products/docker-desktop/) — Python ir bibliotekų
 diegti nereikia. Visos komandos vykdomos projekto šakniniame aplanke.
 
-**1. Sukurti image** (vieną kartą, ~3–5 min):
+**1) Sukurti image** (vieną kartą, ~3–5 min):
 
 ```bash
 docker build -t nt-kainos .
 ```
 
-**2. Paleisti treniravimą.** Projekto aplankas prijungiamas kaip volume (`-v`), todėl rezultatai
+**2) Paleisti treniravimą.** Projekto aplankas prijungiamas kaip volume (`-v`), todėl rezultatai
 (`reports/`, `models/`, `data/processed/preds/`) atsiranda jūsų kompiuteryje.
 
 | Terminalas | Komanda |
@@ -61,7 +158,7 @@ docker build -t nt-kainos .
 | Linux / macOS | `docker run --rm -v "$(pwd):/app" nt-kainos` |
 
 Numatyta komanda — `python run_all.py --skip-images` (treniravimas su jau apskaičiuotais nuotraukų
-požymiais, ~5–10 min). Rezultatai: `reports/results.csv`, `reports/ensemble.json`.
+požymiais, ~1 val. su CPU). Rezultatai: `reports/`, `analysis/EDA.md`, `analysis/RESULTS.md`.
 
 **Kitos komandos** (pridedamos image pavadinimo gale; pavyzdžiai PowerShell):
 
@@ -96,24 +193,28 @@ docker run --rm -it -v "${PWD}:/app" nt-kainos bash
 | Žingsnis | Failas | Rezultatas |
 |---|---|---|
 | 1. Duomenys | `src/download_data.py` | trūkstami `data/raw/*` failai, CLIP ONNX modeliai |
-| 2. Valymas, požymiai, fold'ai | `src/prepare.py` | `data/processed/base.parquet` |
+| 2. Valymas, požymiai, fold'ai | `src/prepare.py` (+ `src/geo.py`) | `data/processed/base.parquet` |
 | 3. Nuotraukų indeksas | `src/images_index.py` | išpakuoja `data/raw/images.tar.gz` → `data/raw/images/` |
-| 4. CLIP | `src/img_clip.py`, `--finalize` | `clip_scores.parquet`, `clip_mean_emb.npy` |
+| 4. CLIP | `src/img_clip.py`, `--finalize` | `clip_scores.parquet`, `clip_mean_emb.npy`, `clip_parts/` |
 | 5. Spalvos (K-means, savas) | `src/img_colors.py` | `colors.parquet` |
-| 6. Eksperimentai (5-fold CV) | `src/train.py --exp ...` | `reports/results.csv` |
-| 7. Galutiniai modeliai + test | `src/train.py --final --exp ...` | `models/*.joblib`, test prognozės |
-| 8. Ansamblis | `src/ensemble.py` | `reports/ensemble.json` |
+| 6. Hiperparametrai (Optuna) | `src/tune.py` | `reports/best_params_lgb.json` |
+| 7. Medžių ir kt. modeliai (5-fold CV) | `src/train.py --exp ...` | `reports/results.csv` |
+| 8. Neuroniniai tinklai (5-fold CV) | `src/nn.py --exp ...` | `reports/results.csv` |
+| 9. Galutiniai modeliai + test | `src/train.py --final ...`, `src/nn.py --final ...` | `models/*.joblib`, test prognozės |
+| 10. Ansamblis | `src/ensemble.py` | `reports/ensemble.json` |
+| 11. Analizė | `analysis/eda.py`, `analysis/results_analysis.py` | `analysis/EDA.md`, `analysis/RESULTS.md`, `analysis/figures/` |
 
 Visi žingsniai **tęsiami po nutrūkimo** (išsaugomi tarpiniai rezultatai).
-Eksperimentų sąrašas: `python src/train.py --list`.
+Eksperimentų sąrašas: `python src/train.py --list`. Optuna iš naujo: `python run_all.py --tune`.
+Jei `torch` neįdiegtas, `run_all.py` neuroninius tinklus praleidžia ir ansamblį sudaro tik iš medžių modelių.
 
 ## Kas testuojama
 
-`run_all.py` lygina ir skirtingus **modelius**, ir skirtingas **požymių kombinacijas**, o pabaigoje
+`run_all.py` lygina skirtingus **modelius**, **požymių kombinacijas** ir **mokymo variantus**, o pabaigoje
 geriausius modelius sujungia į **ansamblį**. Visi eksperimentai naudoja tuos pačius 5 fold'us,
 todėl rezultatai tiesiogiai palyginami.
 
-**1. Kryžminė validacija — 15 eksperimentų** (`src/train.py --exp ...`)
+**1. Kryžminė validacija — 29 eksperimentai**
 
 *a) Skirtingi modeliai:*
 
@@ -123,99 +224,179 @@ todėl rezultatai tiesiogiai palyginami.
 | Ridge (tiesinė regresija) | `ridge_tab` |
 | Random Forest | `rf_tab` |
 | KNN regresija (savas įgyvendinimas) | `knn_reg` |
-| LightGBM | `lgb_*` (8 variantai) |
-| CatBoost | `cat_full` |
+| LightGBM | `lgb_*` (17 variantų) |
+| CatBoost | `cat_full`, `cat_sel`, `cat_q` |
 | XGBoost | `xgb_full` |
-| MLP (neuroninis tinklas) | `mlp_full` |
+| MLP (scikit-learn) | `mlp_full` |
+| Neuroniniai tinklai (PyTorch) | `nn_mlp`, `nn_huber`, `nn_img`, `nn_multi` |
 
 *b) Požymių kombinacijos (ablacija)* — tas pats LightGBM, kiekvienas žingsnis prideda po vieną
 požymių grupę, kad matytųsi jos indėlis:
 
-`lgb_basic` → `lgb_feat` (+`features` žymos) → `lgb_loc` (+vieta) → `lgb_text` (+aprašymai) →
-`lgb_knn` (+KNN comps) → `lgb_colors` (+spalvos) → `lgb_clip` (+CLIP balai) → `lgb_full` (+CLIP embedding'ai)
+`lgb_basic` → `lgb_feat` (+`features` žymos) → `lgb_loc` (+vieta) → `lgb_text` (+regex iš aprašymų) →
+`lgb_tfidf` (+TF-IDF) → `lgb_geo` (+geografija) → `lgb_knn` (+KNN comps) → `lgb_colors` (+spalvos) →
+`lgb_clip` (+CLIP balai ir kambarių tipai) → `lgb_full` (+CLIP embedding'ai) → `lgb_clean` (+triukšmo valymas)
+→ `lgb_sel` (be KNN ir spalvų, kurie ablacijoje nepadėjo)
 
-**2. Galutinis apmokymas** (`src/train.py --final ...`) — `rf_tab`, `knn_reg`, `lgb_full`, `cat_full`,
-`xgb_full` apmokomi ant viso train ir **vieną kartą** įvertinami atidėtame test rinkinyje (n = 1 799).
+*c) Mokymo variantai:* `lgb_tuned` (Optuna parametrai), `lgb_q` / `lgb_sel_q` / `cat_q` (kvantilinė
+nuostolių funkcija, α = 0,45 — MAPE baudžia per dideles prognozes labiau), `lgb_seeds` (3 seed'ų vidurkis).
 
-**3. Ansamblis** (`src/ensemble.py`) — LightGBM, CatBoost, XGBoost ir KNN prognozės sujungiamos
-svertiniu vidurkiu. Svoriai (≥ 0, suma 1) ir bendras kainos daugiklis parenkami minimizuojant
-OOF MAPE (ne test!), tada rezultatas patikrinamas test rinkinyje.
+*d) Neuroniniai tinklai* (`src/nn.py`, PyTorch, 3 seed'ų vidurkis kiekvienam fold'ui):
+
+| Tinklas | Architektūra | Nuostoliai |
+|---|---|---|
+| `nn_mlp` | lentelės požymiai (QuantileTransformer) + kategorijų embedding'ai (vietovė, tipas, savivaldybė …) → MLP 512-256-128 su BatchNorm, SiLU, Dropout | **tiesiogiai MAPE** |
+| `nn_huber` | tas pats | Huber (log skalėje) |
+| `nn_img` | lentelės šaka + **nuotraukų šaka su dėmesio (gated attention) sujungimu**: tinklas pats išmoksta, kurios iš iki 16 nuotraukų CLIP embedding'ų svarbiausios | tiesiogiai MAPE |
+| `nn_multi` | `nn_img` + teksto šaka per visą TF-IDF vektorių (60 000 požymių) | tiesiogiai MAPE |
+
+Mokymas: AdamW, OneCycle mokymosi greitis, iki 200 epochų, early stopping pagal vidinį 10 % pjūvį iš
+train dalies. Tinklai naudoja tuos pačius nuo fold'o priklausančius požymius kaip medžių modeliai.
+
+**2. Galutinis apmokymas** — 15 modelių apmokomi ant viso train ir **vieną kartą** įvertinami
+atidėtame test rinkinyje (n = 1 799).
+
+**3. Ansamblis** (`src/ensemble.py`) — modelių prognozės sujungiamos svertiniu vidurkiu. Svoriai
+(≥ 0, suma 1), bendras kainos daugiklis ir **atskiri daugikliai segmentams** (butai, namai, sklypai,
+komercinės / kita) parenkami minimizuojant OOF MAPE (ne test!), tada rezultatas patikrinamas test rinkinyje.
 
 **Rezultatų failai:** `reports/results.csv` — visi CV eksperimentai; `reports/ensemble.json` —
-ansamblio svoriai, OOF ir test metrikos.
+ansamblio svoriai, daugikliai, OOF ir test metrikos; `reports/optuna_lgb_trials.csv` — Optuna bandymai.
 
 ## Metodika
 
 - **Tikslas:** `log(price)`; metrikos: MAPE (pagrindinė), MdAPE, MAE €, RMSE ir R² log skalėje.
-- **Validacija:** 15 % atidėtas test rinkinys + 5-fold `GroupKFold` likusiai daliai.
+- **Validacija:** 15 % atidėtas test rinkinys + 5 grupiniai fold'ai likusiai daliai.
   Dublikatai (ta pati vieta, plotai, kambariai ir ~kaina; 257 grupės) visada tame pačiame fold'e.
-- **Be tikslo nutekėjimo:** vietovės target encoding, kaina už m², KNN kaimynų kaina ir PCA
-  skaičiuojami tik iš train dalies; train eilutėms — vidiniais (inner) fold'ais.
-- **Duomenų pataisa:** 1 711 objektų be „N Bedroom“ pavadinime (sklypai, komercinės patalpos, studijos)
-  CSV faile turi pasislinkusius stulpelius (plotas įrašytas miegamųjų lauke). `prepare.py` juos atstato.
+  Fold'ai skirstomi savu deterministiniu algoritmu, todėl sutampa nepriklausomai nuo pandas / scikit-learn versijų.
+- **Be tikslo nutekėjimo:** vietovės target encoding, kaina už m², KNN kaimynų kaina, TF-IDF teksto
+  modelis, PCA ir neuroninių tinklų normalizavimas skaičiuojami tik iš train dalies; train eilutėms —
+  vidiniais (inner) fold'ais. TF-IDF žodynas ir SVD mokomi tik ant ne-test aprašymų (be kainos).
+
+### Duomenų apdorojimas
+
+- **Stulpelių poslinkio pataisa:** 1 711 objektų be „N Bedroom“ pavadinime (sklypai, komercinės patalpos,
+  studijos) CSV faile turi pasislinkusius stulpelius (plotas įrašytas miegamųjų lauke). `prepare.py` juos atstato.
+- **Pastato ir sklypo plotas atskirai:** sklypams ir žemei vienintelis skaičius yra *sklypo* plotas, o ne
+  pastato (anksčiau 100 000 m² kaimo žemė modeliui atrodė kaip milžiniška vila). Kaina už m² skaičiuojama
+  nuo tinkamo ploto; trūkstami plotai užpildomi iš aprašymo teksto. Sklypų MAPE: 59 % → 56 %.
+- **Verslo / nuomos teisės pardavimai:** restoranai, barai ir pan. už 45–90 tūkst. € dažnai yra verslo
+  perleidimas, ne nekilnojamasis turtas — atpažįstama iš teksto („leasehold“, „transfer of business“, „traspaso“).
+- **Vietovės statistikos:** be vidurkio — kainų kvartiliai ir sklaida vietovėje, objekto rūšis × savivaldybė.
+- **Triukšmo valymas:** 18 akivaizdžiai neįtikėtinų įrašų (pvz. gyvenamasis objektas už < 30 000 € arba
+  kaina už m² < 250 €) pašalinami **tik iš mokymo** — test rinkinys nekeičiamas.
 
 ### Požymiai
 
 | Grupė | Aprašymas |
 |---|---|
-| Bazė | miegamieji, vonios, vidaus / išorės plotas (log), santykiai, objekto tipas iš pavadinimo |
+| Bazė | miegamieji, vonios, pastato / sklypo plotas (log), santykiai, objekto tipas iš pavadinimo, žemės žymė |
 | `features` | 145 žymų multi-hot („Private Pool“, „Sea Views“, …) |
-| Vieta | OOF target encoding, kaina už m² vietovėje, tipas × regionas |
-| Tekstas | regex žymės iš aprašymų (sea view, frontline, renovated, to reform, gated …) |
+| Vieta | OOF target encoding, kaina už m², kainų kvartiliai ir sklaida vietovėje, tipas × regionas, rūšis × savivaldybė |
+| Tekstas (regex) | 30 žymių iš aprašymų (sea view, frontline, renovated, bank repossession, leasehold, rustic, buildable …) ir skaičiai: sklypo / pastato / terasos plotas, atstumas iki paplūdimio, statybos metai |
+| Tekstas (TF-IDF) | 1–2 gramų TF-IDF → Ridge modelio OOF prognozė + 32 SVD komponentės |
+| Geografija | vietovė → savivaldybė (GeoNames, be interneto); koordinatės, atstumai iki Marbeljos, Malagos ir pakrantės (savivaldybės lygiu) |
 | KNN comps | savas brute-force KNN: 10 panašiausių objektų kainos (vidurkis, mediana, sklaida) |
 | Spalvos | savas K-means (K=5) → HSV dalys: mėlyna, žalia, balta, tamsi, šilta; šviesumas, kontrastas |
-| CLIP balai | ViT-B/32 zero-shot: baseinas, jūros vaizdas, moderni / sena virtuvė, prabangus interjeras … (max ir mean per nuotraukas) |
-| CLIP embedding'ai | objekto nuotraukų vidurkis, PCA 24 komponentės |
+| CLIP balai | ViT-B/32 zero-shot (28 užklausos): baseinas, jūros vaizdas, moderni / sena virtuvė … (max ir mean per iki 16 nuotraukų) |
+| CLIP kambariai | kiekviena nuotrauka priskiriama tipui (fasadas, svetainė, virtuvė, vonia, baseinas, planas …); tipų dalys ir kokybė tik atitinkamo tipo nuotraukose (pvz. virtuvės modernumas) |
+| CLIP embedding'ai | medžiams — objekto nuotraukų vidurkis (PCA 24); tinklams — visi iki 16 nuotraukų vektorių |
 
 ## Rezultatai (5-fold CV, n = 10 223)
 
 | Eksperimentas | MAPE % | MdAPE % | R² (log) |
 |---|---|---|---|
-| Naivus: vietovės kaina už m² × plotas | 58,5 | 31,3 | 0,558 |
-| MLP (sklearn) | 47,7 | 31,1 | 0,706 |
-| KNN regresija (savas) | 45,2 | 30,0 | 0,700 |
-| Ridge | 38,3 | 23,9 | 0,756 |
-| LightGBM — tik bazė | 35,6 | 24,6 | 0,794 |
-| Random Forest — lentelė | 32,3 | 21,6 | 0,820 |
-| LightGBM + `features` | 28,9 | 19,6 | 0,851 |
-| + vietos kodavimas | 28,4 | 19,3 | 0,857 |
-| + aprašymų tekstas | 28,0 | 19,1 | 0,860 |
-| + KNN comps | 28,4 | 19,3 | 0,859 |
-| + spalvos | 28,9 | 19,5 | 0,854 |
-| + CLIP balai | 27,8 | 18,8 | 0,862 |
-| **+ CLIP embedding'ai (LightGBM, visi požymiai)** | **27,7** | **18,6** | **0,863** |
-| CatBoost — visi požymiai | 28,0 | 19,2 | 0,860 |
-| XGBoost — visi požymiai | 28,9 | 19,4 | 0,851 |
+| Naivus: vietovės kaina už m² × plotas | 58,01 | 32,07 | 0,553 |
+| KNN regresija (savas) | 44,41 | 29,80 | 0,701 |
+| MLP (scikit-learn) | 41,60 | 27,98 | 0,750 |
+| Ridge | 36,08 | 23,41 | 0,778 |
+| Random Forest — lentelė | 32,44 | 21,44 | 0,820 |
+| *Ablacija (LightGBM):* | | | |
+| tik bazė | 35,69 | 24,61 | 0,792 |
+| + `features` žymos | 29,35 | 19,88 | 0,846 |
+| + vietos kodavimas | 28,58 | 19,47 | 0,852 |
+| + aprašymų regex | 27,96 | 19,18 | 0,858 |
+| + TF-IDF | 27,09 | 18,56 | 0,866 |
+| + geografija | 26,83 | 18,15 | 0,868 |
+| + KNN comps | 27,08 | 18,40 | 0,866 |
+| + spalvos | 27,17 | 18,39 | 0,866 |
+| + CLIP balai ir kambariai | 26,29 | 17,65 | 0,872 |
+| + CLIP embedding'ai (`lgb_full`) | 25,93 | 17,59 | 0,876 |
+| + triukšmo valymas | 25,97 | 17,56 | 0,875 |
+| be KNN ir spalvų (`lgb_sel`) | 25,88 | 17,41 | 0,876 |
+| *Mokymo variantai:* | | | |
+| Optuna parametrai (`lgb_tuned`) | 25,76 | 17,26 | 0,876 |
+| kvantilinė α = 0,45 (`lgb_q`) | 25,71 | 17,59 | 0,859 |
+| 3 seed'ų vidurkis (`lgb_seeds`) | 25,41 | 17,17 | 0,878 |
+| CatBoost (`cat_sel`) | 25,72 | 17,37 | 0,877 |
+| XGBoost (`xgb_full`) | 26,40 | 17,61 | 0,871 |
+| *Neuroniniai tinklai:* | | | |
+| `nn_multi` (lentelė + nuotraukos + tekstas) | 25,27 | 18,89 | 0,788 |
+| `nn_huber` (Huber nuostoliai) | 24,75 | 18,66 | 0,828 |
+| `nn_mlp` (MAPE nuostoliai) | 24,68 | 18,15 | 0,812 |
+| **`nn_img` (lentelė + nuotraukų dėmesys)** | **24,31** | 18,30 | 0,808 |
 
-Atidėtas test rinkinys (n = 1 799): LightGBM (visi požymiai) — **MAPE 27,96 %, R² (log) 0,870**;
-Random Forest — 33,2 %. Ansamblio rezultatai — `reports/ensemble.json` po `run_all.py`.
+**Pastebėjimai.**
+- Daugiausia davė `features` žymos (−6,3 p. p.), aprašymų tekstas (−1,5), CLIP nuotraukų požymiai (−0,9)
+  ir geografija (−0,3). KNN comps ir spalvų požymiai pagerinimo nedavė — jų informaciją jau dengia vietos
+  kodavimas ir CLIP. Patobulintas duomenų apdorojimas (`lgb_sel`) 26,13 → 25,88.
+- **Neuroniniai tinklai — geriausi atskiri modeliai pagal MAPE**, nes jie mokomi tiesiogiai minimizuoti
+  MAPE (medžių modeliai mokomi pagal log-paklaidą). Už tai mokama mažesniu R²: tinklai sąmoningai prognozuoja
+  šiek tiek žemiau. Su Huber nuostoliais R² aukštesnis, MAPE beveik toks pat.
+- Nuotraukų dėmesio šaka padeda (`nn_mlp` 24,68 → `nn_img` 24,31), bet **teksto šaka per visą TF-IDF
+  vektorių kenkia** (`nn_multi` 25,27): 60 000 įėjimų su ~8 000 objektų — persimokymas. Tekstą geriau
+  paduoti suspaustą (SVD + Ridge prognozė), kaip lentelės šakoje.
+- Optuna (30 bandymų, derinta 3 fold'uose) visuose 5 fold'uose pagerino tik nežymiai (25,97 → 25,76).
 
-## Struktūra
+### Atidėtas test rinkinys (n = 1 799)
 
-```
-├── run_all.py               # visas pipeline
-├── requirements.txt
-├── Dockerfile, .dockerignore
-├── src/
-│   ├── config.py            # keliai, SEED, N_JOBS, USE_GPU
-│   ├── download_data.py
-│   ├── prepare.py
-│   ├── images_index.py
-│   ├── img_clip.py
-│   ├── img_colors.py
-│   ├── simple_tokenizer.py  # OpenAI CLIP tokenizeris (MIT licencija)
-│   ├── train.py
-│   └── ensemble.py
-├── data/
-│   ├── raw/                 # properties.csv, descriptions.tar.gz, readme.txt (images.tar.gz — ne git'e)
-│   └── processed/           # base.parquet, CLIP ir spalvų požymiai
-├── models/                  # ONNX ir .joblib (ne git'e, išskyrus BPE žodyną)
-└── reports/                 # results.csv, ensemble.json, figures/
-```
+| Modelis | MAPE % | MdAPE % | R² (log) |
+|---|---|---|---|
+| KNN regresija (savas) | 45,23 | 28,68 | 0,723 |
+| Random Forest — lentelė | 32,99 | 21,49 | 0,833 |
+| XGBoost | 26,98 | 17,31 | 0,879 |
+| CatBoost (`cat_sel`) | 26,05 | 17,19 | 0,884 |
+| LightGBM (`lgb_seeds`) | 25,74 | 16,95 | 0,886 |
+| NN `nn_multi` | 25,20 | 18,04 | 0,813 |
+| NN `nn_img` | 24,31 | 17,41 | 0,854 |
+| NN `nn_mlp` | 24,08 | 17,33 | 0,837 |
+| Ansamblis — tik medžių modeliai | 23,44 | 16,93 | 0,873 |
+| **Ansamblis — medžiai + neuroniniai tinklai** | **22,81** | **16,03** | 0,872 |
+
+Galutinio ansamblio svoriai (pagal OOF MAPE): `lgb_seeds` 0,22, `nn_huber` 0,18, `nn_img` 0,17,
+`cat_sel` 0,15, `nn_multi` 0,13, `xgb_full` 0,06, `cat_full` 0,05, `nn_mlp` 0,03 (kiti ≈ 0) —
+neuroniniai tinklai sudaro ~52 % svorio. Segmentų daugikliai: butai ×0,97, namai ×0,97, sklypai ×0,88,
+komercinės / kita ×0,84 (mažesni nei vien medžių ansamblyje, nes MAPE-tinklai jau prognozuoja žemiau).
+Nors `nn_multi` atskirai silpniausias iš tinklų, ansamblyje jis gauna nemažą svorį — jo klaidos kitokios.
+
+**MAPE test rinkinyje pagal segmentą:** butai 17,0 % (n = 855), namai 21,6 % (702), sklypai 43,5 % (120),
+komercinės / kita 50,5 % (122). Didžiąją dalį vidutinės paklaidos sudaro sklypai ir komercinės patalpos,
+kurių kaina mažai priklauso nuo turimų požymių.
+
+## Analizė ir grafikai
+
+- **[analysis/EDA.md](analysis/EDA.md)** — duomenų analizė: 10 grafikų ir pagrindinės išvados.
+- **[analysis/RESULTS.md](analysis/RESULTS.md)** — rezultatų analizė: 8 grafikai.
+
+![](analysis/figures/res_02_modeliu_palyginimas.png)
+
+![](analysis/figures/res_01_ablacija.png)
+
+## Ankstesnės versijos
+
+| Versija | Ansamblio test MAPE | Aprašymas |
+|---|---|---|
+| [v1 bazinis](experiments/v1_bazinis/) | 26,00 % | lentelė, regex tekstas, KNN, spalvos, CLIP (8 nuotr.) |
+| [v2 tekstas, geo, Optuna](experiments/v2_tekstas_geo_optuna/) | 23,78 % | + TF-IDF, geografija, CLIP 16 nuotr. ir kambariai, Optuna, segmentų daugikliai |
+| **v3 main** | **22,81 %** | + plotų semantika, verslo / žemės žymės, **neuroniniai tinklai** |
+
+Plačiau — [experiments/README.md](experiments/README.md).
 
 ## Šaltiniai
 
 - Fernandez de la Camara, R., & Tagarro Marti, J. M. (2024). *Real Estate Southern Spain 2024* [Data set].
   Zenodo. https://doi.org/10.5281/zenodo.10962212 (CC BY-NC-SA 4.0)
+- Ilse, Tomczak, Welling (2018). *Attention-based Deep Multiple Instance Learning* — dėmesio sujungimas per nuotraukas.
+- GeoNames (cities1000), per Python paketą `reverse_geocoder` — CC BY 4.0.
 - Radford et al. (2021). *Learning Transferable Visual Models From Natural Language Supervision* (CLIP).
   ONNX eksportas: Qdrant/clip-ViT-B-32-vision, Qdrant/clip-ViT-B-32-text (HuggingFace).

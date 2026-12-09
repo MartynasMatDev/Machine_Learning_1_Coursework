@@ -9,7 +9,7 @@ import argparse, os, sys, urllib.request
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from config import RAW_DIR, MODELS
+from config import RAW_DIR, CLIP_DIR
 
 Z = "https://zenodo.org/records/10962212/files/{}?download=1"
 FILES = {
@@ -17,9 +17,9 @@ FILES = {
     RAW_DIR / "descriptions.tar.gz": Z.format("descriptions.tar.gz"),
     RAW_DIR / "readme.txt": Z.format("readme.txt"),
     RAW_DIR / "images.tar.gz": Z.format("images.tar.gz"),
-    MODELS / "clip_vision.onnx": "https://huggingface.co/Qdrant/clip-ViT-B-32-vision/resolve/main/model.onnx",
-    MODELS / "clip_text.onnx": "https://huggingface.co/Qdrant/clip-ViT-B-32-text/resolve/main/model.onnx",
-    MODELS / "bpe_simple_vocab_16e6.txt.gz":
+    CLIP_DIR / "clip_vision.onnx": "https://huggingface.co/Qdrant/clip-ViT-B-32-vision/resolve/main/model.onnx",
+    CLIP_DIR / "clip_text.onnx": "https://huggingface.co/Qdrant/clip-ViT-B-32-text/resolve/main/model.onnx",
+    CLIP_DIR / "bpe_simple_vocab_16e6.txt.gz":
         "https://raw.githubusercontent.com/openai/CLIP/main/clip/bpe_simple_vocab_16e6.txt.gz",
 }
 
@@ -44,7 +44,7 @@ if __name__ == "__main__":
                     help="tik lentelė ir aprašymai: be images.tar.gz (2,7 GB) ir CLIP modelių")
     a = ap.parse_args()
     for dest, url in FILES.items():
-        if a.no_images and (dest.name == "images.tar.gz" or dest.parent == MODELS):
+        if a.no_images and (dest.name == "images.tar.gz" or dest.parent == CLIP_DIR):
             continue
         if dest.exists() and dest.stat().st_size > 0:
             print("yra:", dest.name)

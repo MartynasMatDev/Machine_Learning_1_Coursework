@@ -17,10 +17,11 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from config import PROC, MODELS, N_JOBS, USE_GPU
+from config import PROC, CLIP_DIR, N_JOBS, USE_GPU
 from images_index import load_index
 
-MAX_IMGS = int(os.environ.get("MAX_IMGS", 8))   # nuotraukų objektui (su GPU galima daugiau)
+BASE_IMGS = 8                                   # pirmo paleidimo nuotraukų skaičius
+MAX_IMGS = int(os.environ.get("MAX_IMGS", 16))   # nuotraukų objektui (su GPU galima daugiau)
 PARTS = PROC / "clip_parts"
 PARTS.mkdir(parents=True, exist_ok=True)
 MEAN = np.array([0.48145466, 0.4578275, 0.40821073], dtype=np.float32)
@@ -50,6 +51,23 @@ PROMPTS = {
     "bathroom":    "a photo of a bathroom",
     "exterior":    "a photo of the exterior of a house",
     "living":      "a photo of a living room",
+    "floor_plan":  "a floor plan drawing of an apartment",
+    "aerial":      "an aerial drone view of a property",
+    "street":      "a photo of a street in a town",
+    "pool_area":   "a photo of a pool area with sun loungers",
+    "beach":       "a photo of a sandy beach and the sea",
+    "dining":      "a photo of a dining room",
+}
+
+# kambario / nuotraukos tipas (kiekviena nuotrauka priskiriama vienam pagal didžiausią panašumą)
+ROOM_KEYS = ["exterior", "living", "kitchen", "bedroom", "bathroom", "pool_area", "sea_view", "floor_plan",
+             "aerial", "street", "dining", "plot_land", "garden", "terrace"]
+# kokybės skirtumai (teigiama − neigiama užklausa) skaičiuojami tik atitinkamo tipo nuotraukose
+QUALITY = {
+    "kitchen": ("modern_kitchen", "old_kitchen"),
+    "living": ("luxury_living", "old_interior"),
+    "bathroom": ("marble_bath", "old_interior"),
+    "exterior": ("luxury_villa", "apartment_block"),
 }
 
 
@@ -75,35 +93,49 @@ def session(name):
     prov = ["CPUExecutionProvider"]
     if USE_GPU and "CUDAExecutionProvider" in ort.get_available_providers():
         prov = ["CUDAExecutionProvider"] + prov
-    return ort.InferenceSession(str(MODELS / name), o, providers=prov)
+    return ort.InferenceSession(str(CLIP_DIR / name), o, providers=prov)
 
 
 def embed_images(budget: float):
+    """Apskaičiuoja trūkstamus embedding'us. Jei MAX_IMGS padidintas, esami failai papildomi."""
     t0 = time.time()
     idx = load_index()
     refs = sorted(idx)
-    done = {p.stem for p in PARTS.glob("*.npz")}
-    todo = [r for r in refs if r not in done]
-    print(f"liko {len(todo)} / {len(refs)}")
+    have = {f.stem for f in PARTS.glob("*.npz")}
+    log = PROC / f"clip_done_{MAX_IMGS}.txt"            # objektai, papildyti iki MAX_IMGS
+    done = set(log.read_text().split()) if log.exists() else set()
+    todo = []
+    for r in refs:
+        need = min(MAX_IMGS, len(idx[r]))
+        if r not in have:
+            todo.append((r, 0))
+        elif need > BASE_IMGS and r not in done:
+            todo.append((r, BASE_IMGS))                 # pirmos BASE_IMGS jau apskaičiuotos
+    print(f"liko {len(todo)} / {len(refs)} (MAX_IMGS={MAX_IMGS})")
     sess = session("clip_vision.onnx")
-    n = 0
-    for ref in todo:
-        arrs = [a for a in (preprocess(p) for p in idx[ref][:MAX_IMGS]) if a is not None]
+    n_done = 0
+    for ref, start in todo:
+        paths = idx[ref][start:MAX_IMGS]
+        arrs = [a for a in (preprocess(p) for p in paths) if a is not None]
+        old = np.load(PARTS / f"{ref}.npz")["emb"] if start else np.zeros((0, 512), np.float16)
         if arrs:
             emb = sess.run(None, {"pixel_values": np.stack(arrs)})[0]
-            emb = emb / np.linalg.norm(emb, axis=1, keepdims=True)
+            emb = (emb / np.linalg.norm(emb, axis=1, keepdims=True)).astype(np.float16)
+            emb = np.concatenate([old, emb])
         else:
-            emb = np.zeros((0, 512), np.float32)
-        np.savez_compressed(PARTS / f"{ref}.npz", emb=emb.astype(np.float16))
-        n += 1
+            emb = old
+        np.savez_compressed(PARTS / f"{ref}.npz", emb=emb)
+        with log.open("a") as fo:
+            fo.write(ref + "\n")
+        n_done += 1
         if time.time() - t0 > budget:
             break
-    print(f"apdorota {n}, liko {len(todo) - n}, {n / (time.time() - t0):.2f} obj/s")
+    print(f"apdorota {n_done}, liko {len(todo) - n_done}, {n_done / (time.time() - t0):.2f} obj/s")
 
 
 def text_embeddings() -> np.ndarray:
     from simple_tokenizer import SimpleTokenizer          # OpenAI CLIP BPE tokenizeris
-    tok = SimpleTokenizer(str(MODELS / "bpe_simple_vocab_16e6.txt.gz"))
+    tok = SimpleTokenizer(str(CLIP_DIR / "bpe_simple_vocab_16e6.txt.gz"))
     sot, eot = tok.encoder["<|startoftext|>"], tok.encoder["<|endoftext|>"]
     sess = session("clip_text.onnx")
     names = [i.name for i in sess.get_inputs()]
@@ -135,6 +167,19 @@ def finalize():
             for j, k in enumerate(keys):
                 r[f"clip_{k}_max"] = float(sim[:, j].max())
                 r[f"clip_{k}_mean"] = float(sim[:, j].mean())
+            # nuotraukų tipai ir jų dalys
+            room = np.array(ROOM_KEYS)[sim[:, [keys.index(k) for k in ROOM_KEYS]].argmax(1)]
+            for k in ROOM_KEYS:
+                r[f"room_frac_{k}"] = float((room == k).mean())
+            # kokybė tik tinkamo tipo nuotraukose
+            for k, (pos, neg) in QUALITY.items():
+                msk = room == k
+                d = sim[:, keys.index(pos)] - sim[:, keys.index(neg)]
+                r[f"room_q_{k}"] = float(d[msk].mean()) if msk.any() else np.nan
+            lux = sim[:, [keys.index(k) for k in ("luxury_villa", "luxury_living", "marble_bath", "modern_kitchen")]].mean(1)
+            old = sim[:, [keys.index(k) for k in ("old_interior", "old_kitchen", "small_room", "empty_room")]].mean(1)
+            r["room_quality_index"] = float((lux - old).mean())
+            r["room_quality_top3"] = float(np.sort(lux - old)[-3:].mean())
             m = emb.mean(0)
         else:
             m = np.full(512, np.nan, np.float32)

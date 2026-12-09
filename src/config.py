@@ -8,10 +8,12 @@ RAW_DIR = DATA / "raw"          # properties.csv, descriptions.tar.gz, images.ta
 RAW = RAW_DIR
 PROC = DATA / "processed"       # kešai (parquet / npy)
 MODELS = ROOT / "models"
+CLIP_DIR = MODELS / "clip"        # CLIP ONNX modeliai + BPE žodynas
+TRAINED = MODELS / "trained"      # apmokyti galutiniai modeliai (.joblib)
 REPORTS = ROOT / "reports"
 FIG = REPORTS / "figures"
 
-for p in (DATA, RAW_DIR, PROC, MODELS, REPORTS, FIG):
+for p in (DATA, RAW_DIR, PROC, MODELS, CLIP_DIR, TRAINED, REPORTS, FIG):
     p.mkdir(parents=True, exist_ok=True)
 
 SEED = 42
