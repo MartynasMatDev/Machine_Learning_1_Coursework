@@ -4,7 +4,6 @@
 .venv
 venv
 **/__pycache__
-catboost_info
 
 # Dideli failai — jei reikia, prijunkite projektą kaip volume (-v)
 data/raw/images.tar.gz
@@ -15,7 +14,6 @@ data/processed/nn/clip_img_emb.npy
 data/processed/images_index.json
 data/processed/colors_partial.jsonl
 models/clip/*.onnx
-models/trained
 experiments
 analysis/figures
 frontend

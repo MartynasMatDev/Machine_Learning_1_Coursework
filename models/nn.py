@@ -1,18 +1,19 @@
 """
-Neuroniniai tinklai (PyTorch), tie patys fold'ai ir nuo fold'o priklausantys požymiai kaip train.py.
+Pagrindinis modelis — daugiamodalis neuroninis tinklas (PyTorch).
 
-  nn_mlp    lentelės požymiai (+ CLIP PCA) + kategorijų embedding'ai → MLP
-  nn_huber  tas pats kaip nn_mlp, bet Huber nuostoliai log skalėje
-  nn_multi  daugiamodalis: lentelės šaka + nuotraukų šaka su dėmesio (attention) sujungimu
-            per iki 16 CLIP embedding'ų + teksto šaka per visą TF-IDF vektorių → bendras MLP
-  nn_img    lentelės šaka + nuotraukų dėmesio šaka (be teksto šakos)
+Įvestis:
+  • lentelės šaka: skaitiniai požymiai (plotai, kambariai, `features` žymos, aprašymo požymiai,
+    TF-IDF SVD komponentės, geografija, vietovių kodavimai) + kategorijų embedding'ai
+  • nuotraukų požymiai: CLIP zero-shot objektai / vaizdai, lemiantys kainą (baseinas, jūros vaizdas,
+    sodas, marmurinė vonia, moderni virtuvė, golfas …), kambarių tipai ir jų kokybė, K-means spalvų paletė
+  • nuotraukų šaka: iki 16 CLIP embedding'ų, sujungiamų dėmesio (gated attention MIL) sluoksniu —
+    tinklas pats išmoksta, kurios nuotraukos svarbiausios kainai
+Nuostoliai: tiesiogiai MAPE = mean(|exp(ŷ − y) − 1|), y = log(kaina). Early stopping pagal vidinį 10 %
+pjūvį. Galutinė prognozė — 3 seed'ų vidurkis.
 
-Nuostoliai: tiesiogiai MAPE = mean(|exp(ŷ − y) − 1|), y = log(kaina) (pasirinktinai Huber).
-Early stopping pagal vidinį 10 % pjūvį iš train dalies (ne pagal validacijos fold'ą).
-
-    python models/nn.py --exp nn_mlp nn_multi           # 5-fold CV → reports/results.csv
-    python models/nn.py --final --exp nn_mlp nn_multi   # apmokyti ant viso train, prognozuoti test
-Reikia: pip install torch. Nuotraukų šakai — data/processed/nn/ (repozitorijoje 2 dalimis, sujungiama automatiškai).
+    python models/nn.py                       # 5-fold CV (nn_main) → reports/results.csv
+    python models/nn.py --exp nn_main nn_be_nuotrauku   # + palyginimas be nuotraukų
+    python models/nn.py --final               # apmokyti ant viso train, įvertinti test, išsaugoti → models/main/
 """
 from __future__ import annotations
 import argparse, json, os, sys, time
@@ -20,49 +21,23 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from config import PROC, REPORTS, SEED, N_FOLDS, N_JOBS, USE_GPU
-from train import load_all, build, metrics, PREDS, SEL, BUDGET
+from config import PROC, REPORTS, MODELS, SEED, N_FOLDS, N_JOBS, USE_GPU
+from features import load_all, build, metrics, Prep, PREDS, ALL, TAB, TEXT_MODELS
 
 NN_DIR = PROC / "nn"
+MAIN = MODELS / "main"
+BUDGET = float(os.environ.get("BUDGET", 1e9))   # sek.; virš jo nauji fold'ai nepradedami
+K_IMG = 16
+
 NN_EXPS = {
-    #           požymių opcijos              nuotraukų šaka  teksto šaka  nuostoliai
-    "nn_mlp":   dict(opts=SEL | {"clean"}, images=False, text=False, loss="mape"),
-    "nn_huber": dict(opts=SEL | {"clean"}, images=False, text=False, loss="huber"),
-    "nn_multi": dict(opts=(SEL - {"emb"}) | {"clean"}, images=True, text=True, loss="mape"),
-    "nn_img":   dict(opts=(SEL - {"emb"}) | {"clean"}, images=True, text=False, loss="mape"),
+    #                  požymių grupės               nuotraukų šaka
+    "nn_main":         dict(opts=ALL | {"clean"}, images=True),
+    "nn_be_nuotrauku": dict(opts=TAB | {"clean"}, images=False),     # palyginimui: tik lentelė + tekstas
 }
 HP = dict(epochs=200, batch=256, lr=2e-3, wd=1e-4, dropout=0.2, patience=25, seeds=[42, 7, 2024])
 
 
-# ---------------------------------------------------------------- duomenų paruošimas
-class Prep:
-    """Kategorijos → indeksai, skaičiai → mediana + trūkumo žymės + QuantileTransformer (fit tik ant train)."""
-
-    def fit(self, X: pd.DataFrame, cat_cols):
-        from sklearn.preprocessing import QuantileTransformer
-        self.cat = list(cat_cols)
-        self.num = [c for c in X if c not in self.cat]
-        Xn = X[self.num].replace([np.inf, -np.inf], np.nan).astype(float)
-        self.med = Xn.median()
-        self.miss = [c for c in self.num if Xn[c].isna().any()]
-        self.qt = QuantileTransformer(n_quantiles=min(1000, len(X)), output_distribution="normal",
-                                      subsample=10**9, random_state=SEED).fit(Xn.fillna(self.med))
-        self.vocab = {c: {v: i + 1 for i, v in enumerate(pd.unique(X[c].map(str)))} for c in self.cat}
-        return self
-
-    def transform(self, X: pd.DataFrame):
-        Xn = X[self.num].replace([np.inf, -np.inf], np.nan).astype(float)
-        num = self.qt.transform(Xn.fillna(self.med)).astype(np.float32)
-        miss = Xn[self.miss].isna().values.astype(np.float32)
-        cats = np.stack([X[c].map(str).map(self.vocab[c]).fillna(0).astype(int).values for c in self.cat], 1) \
-            if self.cat else np.zeros((len(X), 0), int)
-        return np.hstack([num, miss]), cats
-
-    def card(self):
-        return [len(self.vocab[c]) + 1 for c in self.cat]
-
-
-def ensure_image_arrays(k: int = 16):
+def ensure_image_arrays(k: int = K_IMG):
     """(N, k, 512) nuotraukų embedding'ai + kaukė. Repozitorijoje laikoma 2 dalimis (< 100 MB GitHub limitas);
     jei nėra nei vieno, nei dalių — sukuriama iš data/processed/clip_parts (img_clip.py rezultatas)."""
     full = NN_DIR / "clip_img_emb.npy"
@@ -97,7 +72,7 @@ def image_arrays(df: pd.DataFrame):
 
 
 # ---------------------------------------------------------------- modelis
-def make_model(n_num, cards, use_img, n_txt, dropout):
+def make_model(n_num, cards, use_img, dropout):
     import torch
     import torch.nn as nn
 
@@ -121,32 +96,26 @@ def make_model(n_num, cards, use_img, n_txt, dropout):
             d_emb = sum(e.embedding_dim for e in self.embs)
             self.tab = nn.Sequential(nn.Linear(n_num + d_emb, 512), nn.BatchNorm1d(512), nn.SiLU(), nn.Dropout(dropout),
                                      nn.Linear(512, 256), nn.BatchNorm1d(256), nn.SiLU(), nn.Dropout(dropout))
-            d = 256
             self.img = AttnPool() if use_img else None
-            d += 128 if use_img else 0
-            self.txt = nn.Sequential(nn.Linear(n_txt, 64), nn.SiLU(), nn.Dropout(0.5)) if n_txt else None
-            d += 64 if n_txt else 0
+            d = 256 + (128 if use_img else 0)
             self.head = nn.Sequential(nn.Linear(d, 128), nn.SiLU(), nn.Dropout(dropout / 2), nn.Linear(128, 1))
 
-        def forward(self, num, cat, img=None, msk=None, txt=None):
+        def forward(self, num, cat, img=None, msk=None):
             h = [self.tab(torch.cat([num] + [e(cat[:, i]) for i, e in enumerate(self.embs)], 1))]
             if self.img is not None:
                 h.append(self.img(img, msk)[0])
-            if self.txt is not None:
-                h.append(self.txt(txt))
             return self.head(torch.cat(h, 1)).squeeze(-1)
 
     return Net()
 
 
-def _loss(kind, p, y):
+def mape_loss(p, y):
     import torch
-    if kind == "mape":
-        return (torch.exp(torch.clamp(p - y, -4, 4)) - 1).abs().mean()
-    return torch.nn.functional.huber_loss(p, y, delta=0.3)
+    return (torch.exp(torch.clamp(p - y, -4, 4)) - 1).abs().mean()
 
 
-def fit_predict(spec, df, emb, txt, tr_idx, va_idx, seeds=None):
+# ---------------------------------------------------------------- mokymas
+def fit_predict(spec, df, tr_idx, va_idx, seeds=None, save_to=None):
     """Apmoko tinklą (keli seed'ai) ant tr_idx ir grąžina log-prognozes va_idx eilutėms."""
     import torch
     torch.set_num_threads(N_JOBS)
@@ -154,7 +123,7 @@ def fit_predict(spec, df, emb, txt, tr_idx, va_idx, seeds=None):
     opts = spec["opts"]
     if "clean" in opts:
         tr_idx = tr_idx[df.loc[tr_idx, "noise"].values == 0]
-    Xtr, Xva, cc = build(df, emb, txt, tr_idx, va_idx, opts)
+    Xtr, Xva, cc = build(df, tr_idx, va_idx, opts)
     prep = Prep().fit(Xtr, cc)
     ntr, ctr = prep.transform(Xtr)
     nva, cva = prep.transform(Xva)
@@ -165,11 +134,8 @@ def fit_predict(spec, df, emb, txt, tr_idx, va_idx, seeds=None):
     if spec["images"]:
         E, M, pos = image_arrays(df)
         img = (E, M, pos[np.asarray(tr_idx)], pos[np.asarray(va_idx)])
-    T_tr = T_va = None
-    if spec["text"] and txt is not None:
-        T_tr, T_va = txt[np.asarray(tr_idx)], txt[np.asarray(va_idx)]
 
-    def batch_tensors(rows, num, cat, which, T):
+    def batch_tensors(rows, num, cat, which):
         b = [torch.from_numpy(num[rows]), torch.from_numpy(cat[rows]).long()]
         if img is not None:
             E, M, ptr, pva = img
@@ -182,29 +148,26 @@ def fit_predict(spec, df, emb, txt, tr_idx, va_idx, seeds=None):
             b += [torch.from_numpy(e), torch.from_numpy(m)]
         else:
             b += [None, None]
-        b.append(torch.from_numpy(T[rows].toarray()) if T is not None else None)
         return [x.to(dev) if x is not None else None for x in b]
 
-    preds = []
+    preds, states = [], []
     for s in (seeds or HP["seeds"]):
         torch.manual_seed(s)
         rng = np.random.default_rng(s)
         es = rng.random(len(y)) < 0.1
         fit_rows, es_rows = np.where(~es)[0], np.where(es)[0]
-        net = make_model(ntr.shape[1], prep.card(), spec["images"], T_tr.shape[1] if T_tr is not None else 0,
-                         HP["dropout"])
-        net.to(dev)
+        net = make_model(ntr.shape[1], prep.card(), spec["images"], HP["dropout"]).to(dev)
         with torch.no_grad():
             net.head[-1].bias.fill_(y_mu)
         opt = torch.optim.AdamW(net.parameters(), lr=HP["lr"], weight_decay=HP["wd"])
-        steps = HP["epochs"] * int(np.ceil(len(fit_rows) / HP["batch"]))
-        sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=HP["lr"], total_steps=steps, pct_start=0.1)
+        n_b = int(np.ceil(len(fit_rows) / HP["batch"]))
+        sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=HP["lr"], total_steps=HP["epochs"] * n_b, pct_start=0.1)
         best, best_state, bad = np.inf, None, 0
         for ep in range(HP["epochs"]):
             net.train()
-            for b in np.array_split(rng.permutation(fit_rows), int(np.ceil(len(fit_rows) / HP["batch"]))):
-                num, cat, e, m, t = batch_tensors(b, ntr, ctr, "tr", T_tr)
-                loss = _loss(spec["loss"], net(num, cat, e, m, t), torch.from_numpy(y[b]).to(dev))
+            for b in np.array_split(rng.permutation(fit_rows), n_b):
+                num, cat, e, m = batch_tensors(b, ntr, ctr, "tr")
+                loss = mape_loss(net(num, cat, e, m), torch.from_numpy(y[b]).to(dev))
                 opt.zero_grad()
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(net.parameters(), 5.0)
@@ -212,74 +175,131 @@ def fit_predict(spec, df, emb, txt, tr_idx, va_idx, seeds=None):
                 sched.step()
             net.eval()
             with torch.no_grad():
-                num, cat, e, m, t = batch_tensors(es_rows, ntr, ctr, "tr", T_tr)
-                pe = net(num, cat, e, m, t).cpu().numpy()
+                pe = net(*batch_tensors(es_rows, ntr, ctr, "tr")).cpu().numpy()
             score = np.mean(np.abs(np.exp(pe - y[es_rows]) - 1))
             if score < best - 1e-4:
                 best, bad = score, 0
-                best_state = {k: v.clone() for k, v in net.state_dict().items()}
+                best_state = {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
             else:
                 bad += 1
                 if bad >= HP["patience"]:
                     break
         net.load_state_dict(best_state)
+        states.append(best_state)
         net.eval()
         out = []
         with torch.no_grad():
             for b in np.array_split(np.arange(len(nva)), max(1, len(nva) // 1024)):
-                num, cat, e, m, t = batch_tensors(b, nva, cva, "va", T_va)
-                out.append(net(num, cat, e, m, t).cpu().numpy())
+                out.append(net(*batch_tensors(b, nva, cva, "va")).cpu().numpy())
         preds.append(np.concatenate(out))
         print(f"    seed {s}: epochų {ep + 1}, vidinis MAPE {100 * best:.2f}", flush=True)
+    if save_to:                     # svoriai + normalizavimas + architektūros parametrai
+        torch.save({"states": states, "prep": prep, "n_num": int(ntr.shape[1]), "cards": prep.card(),
+                    "images": bool(spec["images"]), "dropout": HP["dropout"], "opts": sorted(opts),
+                    "columns": list(Xtr.columns), "cat_cols": list(cc), "hp": HP}, save_to)
     return np.mean(preds, 0)
 
 
-# ---------------------------------------------------------------- CV / final (kaip train.py)
-def run(exp, data):
+# ---------------------------------------------------------------- įkėlimas / prognozė (predict.py)
+def load_saved(path):
+    """Įkelia išsaugotą tinklą: grąžina (bundle, [tinklai eval režimu])."""
+    import torch
+    b = torch.load(path, map_location="cpu", weights_only=False)
+    nets = []
+    for st in b["states"]:
+        net = make_model(b["n_num"], b["cards"], b["images"], b["dropout"])
+        net.load_state_dict(st)
+        nets.append(net.eval())
+    return b, nets
+
+
+def predict_saved(bundle, nets, Xva, img=None):
+    """Prognozė išsaugotu tinklu. img = (E (n, 16, 512), M (n, 16)) arba None."""
+    import torch
+    num, cat = bundle["prep"].transform(Xva.reindex(columns=bundle["columns"]))
+    args = [torch.from_numpy(num), torch.from_numpy(cat).long()]
+    if bundle["images"]:
+        E, M = img
+        args += [torch.from_numpy(np.asarray(E, np.float32)), torch.from_numpy(np.asarray(M, bool))]
+    with torch.no_grad():
+        return np.mean([net(*args).numpy() for net in nets], 0)
+
+
+# ---------------------------------------------------------------- CV / final
+def save_result(res):
+    out = REPORTS / "results.csv"
+    old = pd.read_csv(out) if out.exists() else pd.DataFrame()
+    old = old[~((old["exp"] == res["exp"]) & (old["eval"] == res["eval"]))] if len(old) else old
+    pd.concat([old, pd.DataFrame([res])]).to_csv(out, index=False)
+
+
+def run(exp, df):
     spec = NN_EXPS[exp]
-    df, emb, txt = data
     t0 = time.time()
     trv = df[~df["is_test"]]
     oof = np.full(len(df), np.nan)
     for k in range(N_FOLDS):
         f = PREDS / f"{exp}__fold{k}.npy"
         tr_idx, va_idx = trv.index[trv["fold"] != k], trv.index[trv["fold"] == k]
-        if f.exists():
+        if f.exists():                              # pratęsimas po nutrūkimo
             oof[va_idx] = np.load(f)
             continue
         if time.time() - t0 > BUDGET:
             print(f"[{exp}] laiko biudžetas baigėsi; paleiskite dar kartą")
             return
-        p = fit_predict(spec, df, emb, txt, tr_idx, va_idx)
+        p = fit_predict(spec, df, tr_idx, va_idx)
         oof[va_idx] = p
         np.save(f, p)
         print(f"  [{exp}] fold {k}: MAPE {metrics(df.loc[va_idx, 'y'].values, p)['MAPE']:.2f} ({time.time() - t0:.0f}s)",
               flush=True)
     mask = ~df["is_test"].values
-    res = {"exp": exp, "model": "nn", "opts": "+".join(sorted(spec["opts"])) + ("+images" if spec["images"] else "")
-           + ("+text_branch" if spec["text"] else ""), "params": json.dumps({"loss": spec["loss"], **HP}),
-           **metrics(df["y"].values[mask], oof[mask]), "sec": round(time.time() - t0)}
     np.savez(PREDS / f"{exp}.npz", oof=oof)
-    out = REPORTS / "results.csv"
-    old = pd.read_csv(out) if out.exists() else pd.DataFrame()
-    old = old[old["exp"] != exp] if len(old) else old
-    pd.concat([old, pd.DataFrame([res])]).to_csv(out, index=False)
+    res = {"exp": exp, "eval": "CV", "opts": "+".join(sorted(spec["opts"])) + ("+images" if spec["images"] else ""),
+           **metrics(df["y"].values[mask], oof[mask]), "sec": round(time.time() - t0)}
+    save_result(res)
     print(json.dumps({k: (round(v, 4) if isinstance(v, float) else v) for k, v in res.items()}), flush=True)
 
 
-def run_final(exp, data):
-    df, emb, txt = data
+def run_final(exp, df):
+    """Apmoko ant VISŲ ne-test eilučių, įvertina atidėtą test rinkinį. nn_main išsaugomas į models/main/."""
+    spec = NN_EXPS[exp]
     t0 = time.time()
     tr_idx, te_idx = df.index[~df["is_test"]], df.index[df["is_test"]]
-    p = fit_predict(NN_EXPS[exp], df, emb, txt, tr_idx, te_idx)
+    MAIN.mkdir(exist_ok=True)
+    save_to = MAIN / f"{exp}.pt" if exp == "nn_main" else None
+    p = fit_predict(spec, df, tr_idx, te_idx, save_to=save_to)
     np.save(PREDS / f"{exp}__test.npy", p)
     r = metrics(df.loc[te_idx, "y"].values, p)
+    save_result({"exp": exp, "eval": "test", "opts": "+".join(sorted(spec["opts"])) + ("+images" if spec["images"] else ""),
+                 **r, "sec": round(time.time() - t0)})
     print(f"[{exp}] TEST  MAPE {r['MAPE']:.2f}  MdAPE {r['MdAPE']:.2f}  R2log {r['R2_log']:.3f} ({time.time() - t0:.0f}s)")
+    if save_to:
+        export_state(df, r)
+
+
+def export_state(df, test_metrics):
+    """Viskas, ko reikia prognozei be mokymo duomenų perskaičiavimo → models/main/state.joblib."""
+    import joblib, sklearn, torch
+    keep = ["reference", "y", "noise", "type", "title_kind", "location", "loc1", "loc2", "municipality",
+            "area_main"]
+    tr = df.loc[~df["is_test"], [c for c in keep if c in df]].reset_index(drop=True)
+    state = {"train_df": tr, "vec": TEXT_MODELS.get("vec"), "svd": TEXT_MODELS.get("svd"),
+             "tag_vocab": json.loads((PROC / "feature_tags.json").read_text(encoding="utf-8")),
+             "prompt_emb": np.load(PROC / "clip_prompt_emb.npy")}
+    joblib.dump(state, MAIN / "state.joblib", compress=3)
+    manifest = {"model": "nn_main", "created": time.strftime("%Y-%m-%d %H:%M"),
+                "test": {k: round(float(v), 4) for k, v in test_metrics.items()},
+                "n_train": int(len(tr)), "hp": HP,
+                "versions": {"numpy": np.__version__, "pandas": pd.__version__, "sklearn": sklearn.__version__,
+                             "torch": torch.__version__}}
+    (MAIN / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    for f in sorted(MAIN.iterdir()):
+        print(f"  models/main/{f.name:16s} {f.stat().st_size / 2**20:6.1f} MB")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--exp", nargs="+", default=["nn_mlp", "nn_multi"])
+    ap.add_argument("--exp", nargs="+", default=["nn_main"])
     ap.add_argument("--final", action="store_true")
     a = ap.parse_args()
     data = load_all()

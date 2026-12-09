@@ -1,0 +1,10 @@
+{
+  "location": "Nueva Andalucía, Costa del Sol",
+  "title": "3 Bedroom Apartment",
+  "bedrooms": 3,
+  "bathrooms": 2,
+  "indoor": 135,
+  "outdoor": 40,
+  "features": ["Private Terrace", "Communal Pool", "Sea Views", "Air Conditioning", "Gated Complex"],
+  "description": "Spacious and bright apartment in a gated complex with communal pool and gardens, a large terrace with panoramic sea views, fully fitted modern kitchen, close to Puerto Banus and golf courses."
+}

@@ -1,57 +1,83 @@
-# Rezultatų analizė
+# Rezultatų analizė — neuroninis tinklas (main)
 
-Sugeneruota `python analysis/results_analysis.py`. Pagrindinis (main) modelis — **medžių modelių ir
-neuroninių tinklų ansamblis** su segmentų daugikliais (`models/ensemble.py`, `reports/ensemble.json`).
+Sugeneruota `analysis/results_analysis.py`. Visi skaičiai — atidėtame test rinkinyje (1 799 objektai, modelis jų nematė), jei nenurodyta kitaip. Ankstesnių versijų (medžių ansamblių) analizė — [`experiments/`](../experiments/).
 
-## Santrauka
+## Pagrindiniai skaičiai
 
-| Rodiklis | Reikšmė |
+| Modelis | CV MAPE | Test MAPE | Test MdAPE | Test R² (log) |
+|---|---|---|---|---|
+| **NN su nuotraukomis (main)** | 24,38 % | 24,15 % | 17,55 % | 0,845 |
+| NN be nuotraukų | 25,24 % | 25,41 % | 18,47 % | 0,826 |
+
+Prognozės, patenkančios į ±10 % nuo tikros kainos: **31 %**, į ±20 %: **56 %**.
+
+## 1. Palyginimas su ankstesnėmis versijomis
+
+![](figures/res_01_palyginimas.png)
+
+| Versija | Test MAPE |
 |---|---|
-| Test MAPE (n = 1 799) | **22,81 %** |
-| Test MdAPE | 16,03 % |
-| Test R² (log) | 0,872 |
-| OOF MAPE (n = 10 223) | 22,48 % |
-| Prognozių su paklaida ≤ 10 % | 34 % |
-| Prognozių su paklaida ≤ 20 % | 59 % |
-| Geriausias atskiras modelis | NN MLP — 24,08 % |
-| Neuroninių tinklų dalis ansamblyje | 52 % |
+| Kita grupė (RF + 5 vaizdo pož.) | ~30,00 % |
+| v1 medžių ansamblis | 26,00 % |
+| v2 medžių ansamblis | 23,78 % |
+| v3 medžiai + NN ansamblis | 22,81 % |
+| NN be nuotraukų | 25,41 % |
+| NN (main) | 24,15 % |
 
-Ansamblio svoriai: `lgb_seeds` 0,22, `nn_huber` 0,18, `nn_img` 0,17, `cat_sel` 0,15, `nn_multi` 0,13, `xgb_full` 0,06, `cat_full` 0,05, `nn_mlp` 0,03.
+## 2. Paklaida pagal segmentą
 
-**Pagal segmentą (test MAPE):** butai 17,0 % (n=855); namai 21,6 % (n=702); sklypai 43,5 % (n=120); komercinės / kita 50,5 % (n=122).
-Pagal kainos lygį: pigiausių objektų (1-asis dešimtadalis) MAPE 34,9 %, vidutinės kainos — ~18,4 %
-(žr. 6 pav.).
+![](figures/res_02_mape_pagal_segmenta.png)
 
-## Grafikai
+| Segmentas | n | Be nuotraukų | Su nuotraukomis |
+|---|---|---|---|
+| butai | 855 | 19,2 % | 17,8 % |
+| namai | 702 | 24,4 % | 23,3 % |
+| sklypai | 120 | 45,1 % | 44,3 % |
+| komercinės / kita | 122 | 55,8 % | 53,7 % |
 
-**1. Ablacija** — kiek kiekviena požymių grupė pagerina LightGBM (5-fold CV).
+## 3. Prognozė ir tikra kaina
 
-![](figures/res_01_ablacija.png)
+![](figures/res_03_prognoze_vs_tikra.png)
 
-**2. Modelių palyginimas** test rinkinyje.
+## 4. Paklaida pagal kainos lygį
 
-![](figures/res_02_modeliu_palyginimas.png)
+![](figures/res_04_klaida_pagal_kaina.png)
 
-**3. Ansamblio svoriai.**
+Pigiausiame dešimtadalyje MAPE 36,5 %, vidutinių kainų objektuose ~19,2 %.
 
-![](figures/res_03_ansamblio_svoriai.png)
+## 5. Požymių grupių svarba
 
-**4. Paklaida pagal segmentą** — ansamblis vs geriausias medžių modelis.
+Permutacinė svarba: test rinkinyje sumaišoma viena požymių grupė (arba nuotraukų embedding'ai) ir matuojama, kiek padidėja MAPE (bazinis 24,15 %).
 
-![](figures/res_04_mape_pagal_segmenta.png)
+![](figures/res_05_grupiu_svarba.png)
 
-**5. Prognozė ir tikra kaina** (test).
+| Grupė | MAPE padidėjimas |
+|---|---|
+| plotai, kambariai, tipas | +43,37 p. p. |
+| vieta | +15,19 p. p. |
+| features žymos | +14,08 p. p. |
+| nuotraukų embedding'ai (dėmesio šaka) | +5,27 p. p. |
+| aprašymas | +3,90 p. p. |
+| nuotraukų objektai / kambariai | +1,52 p. p. |
+| spalvų paletė | +0,19 p. p. |
 
-![](figures/res_05_prognoze_vs_tikra.png)
+## 6. Svarbiausi požymiai
 
-**6. Paklaida pagal kainos lygį.**
+![](figures/res_06_pozymiu_svarba.png)
 
-![](figures/res_06_klaida_pagal_kaina.png)
+## 7. Nuotraukų objektai ir spalvos, labiausiai lemiantys kainą
 
-**7. Svarbiausi požymiai** (LightGBM, gain).
+![](figures/res_07_nuotrauku_pozymiai.png)
 
-![](figures/res_07_pozymiu_svarba.png)
+| Požymis | MAPE padidėjimas |
+|---|---|
+| `clip_golf_mean` | +0,269 p. p. |
+| `room_frac_bathroom` | +0,157 p. p. |
+| `room_quality_top3` | +0,148 p. p. |
+| `clip_luxury_living_mean` | +0,126 p. p. |
+| `room_frac_kitchen` | +0,101 p. p. |
+| `clip_modern_kitchen_max` | +0,091 p. p. |
+| `clip_marble_bath_mean` | +0,087 p. p. |
+| `clip_sea_view_max` | +0,083 p. p. |
 
-**8. Versijų istorija** — žr. `experiments/`.
-
-![](figures/res_08_versiju_istorija.png)
+Požymių pavadinimai: `clip_<objektas>_max/mean` — didžiausias / vidutinis CLIP panašumas į užklausą (pvz. *a photo of a private swimming pool*) per objekto nuotraukas; `room_frac_*` — kokia dalis nuotraukų yra to tipo kambarys; `room_q_*` — kambarių kokybė (modernu vs sena); `col_*` — K-means spalvų paletės dalys (mėlyna — jūra / baseinas, žalia — sodas, šviesumas, kontrastas).

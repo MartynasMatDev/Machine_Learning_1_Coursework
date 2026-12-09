@@ -1,10 +1,5 @@
 FROM python:3.11-slim
 
-# libgomp1 — OpenMP, reikalinga LightGBM ir XGBoost
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libgomp1 \
-    && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /app
 
 ENV PYTHONUNBUFFERED=1 \
@@ -18,5 +13,5 @@ RUN pip install torch --index-url https://download.pytorch.org/whl/cpu \
 
 COPY . .
 
-# Numatyta: treniravimas su repozitorijoje esančiais nuotraukų požymiais
+# Numatyta: neuroninio tinklo mokymas su repozitorijoje esančiais nuotraukų požymiais
 CMD ["python", "run_all.py", "--skip-images"]

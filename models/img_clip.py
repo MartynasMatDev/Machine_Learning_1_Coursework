@@ -154,36 +154,52 @@ def text_embeddings() -> np.ndarray:
     return out / np.linalg.norm(out, axis=1, keepdims=True)
 
 
+def property_scores(emb: np.ndarray, T: np.ndarray) -> tuple[dict, np.ndarray]:
+    """Vieno objekto nuotraukų (n_img, 512) embedding'ai → zero-shot balai, kambarių tipai, kokybė + vidurkis.
+    Naudojama ir mokyme (finalize), ir prognozėje (predict.py)."""
+    keys = list(PROMPTS)
+    emb = np.asarray(emb, np.float32)
+    r = {"n_images": len(emb)}
+    if not len(emb):
+        return r, np.full(512, np.nan, np.float32)
+    sim = 100 * emb @ T.T                          # (n_img, P)
+    for j, k in enumerate(keys):
+        r[f"clip_{k}_max"] = float(sim[:, j].max())
+        r[f"clip_{k}_mean"] = float(sim[:, j].mean())
+    # nuotraukų tipai ir jų dalys
+    room = np.array(ROOM_KEYS)[sim[:, [keys.index(k) for k in ROOM_KEYS]].argmax(1)]
+    for k in ROOM_KEYS:
+        r[f"room_frac_{k}"] = float((room == k).mean())
+    # kokybė tik tinkamo tipo nuotraukose
+    for k, (pos, neg) in QUALITY.items():
+        msk = room == k
+        d = sim[:, keys.index(pos)] - sim[:, keys.index(neg)]
+        r[f"room_q_{k}"] = float(d[msk].mean()) if msk.any() else np.nan
+    lux = sim[:, [keys.index(k) for k in ("luxury_villa", "luxury_living", "marble_bath", "modern_kitchen")]].mean(1)
+    old = sim[:, [keys.index(k) for k in ("old_interior", "old_kitchen", "small_room", "empty_room")]].mean(1)
+    r["room_quality_index"] = float((lux - old).mean())
+    r["room_quality_top3"] = float(np.sort(lux - old)[-3:].mean())
+    return r, emb.mean(0)
+
+
+def embed_paths(paths, sess=None) -> np.ndarray:
+    """Nuotraukų failai → normalizuoti CLIP embedding'ai (n, 512), float16 kaip mokyme. Naudoja predict.py."""
+    sess = sess or session("clip_vision.onnx")
+    arrs = [a for a in (preprocess(p) for p in paths[:MAX_IMGS]) if a is not None]
+    if not arrs:
+        return np.zeros((0, 512), np.float16)
+    emb = sess.run(None, {"pixel_values": np.stack(arrs)})[0]
+    return (emb / np.linalg.norm(emb, axis=1, keepdims=True)).astype(np.float16)
+
+
 def finalize():
     import pandas as pd
     T = text_embeddings()                       # (P, 512)
-    keys = list(PROMPTS)
+    np.save(PROC / "clip_prompt_emb.npy", T)    # užklausų embedding'ai (prognozei nereikia teksto modelio)
     rows, means = [], []
     for f in sorted(PARTS.glob("*.npz")):
-        emb = np.load(f)["emb"].astype(np.float32)
-        r = {"reference": f.stem, "n_images": len(emb)}
-        if len(emb):
-            sim = 100 * emb @ T.T                  # (n_img, P)
-            for j, k in enumerate(keys):
-                r[f"clip_{k}_max"] = float(sim[:, j].max())
-                r[f"clip_{k}_mean"] = float(sim[:, j].mean())
-            # nuotraukų tipai ir jų dalys
-            room = np.array(ROOM_KEYS)[sim[:, [keys.index(k) for k in ROOM_KEYS]].argmax(1)]
-            for k in ROOM_KEYS:
-                r[f"room_frac_{k}"] = float((room == k).mean())
-            # kokybė tik tinkamo tipo nuotraukose
-            for k, (pos, neg) in QUALITY.items():
-                msk = room == k
-                d = sim[:, keys.index(pos)] - sim[:, keys.index(neg)]
-                r[f"room_q_{k}"] = float(d[msk].mean()) if msk.any() else np.nan
-            lux = sim[:, [keys.index(k) for k in ("luxury_villa", "luxury_living", "marble_bath", "modern_kitchen")]].mean(1)
-            old = sim[:, [keys.index(k) for k in ("old_interior", "old_kitchen", "small_room", "empty_room")]].mean(1)
-            r["room_quality_index"] = float((lux - old).mean())
-            r["room_quality_top3"] = float(np.sort(lux - old)[-3:].mean())
-            m = emb.mean(0)
-        else:
-            m = np.full(512, np.nan, np.float32)
-        rows.append(r)
+        r, m = property_scores(np.load(f)["emb"], T)
+        rows.append({"reference": f.stem, **r})
         means.append(m)
     df = pd.DataFrame(rows)
     df.to_parquet(PROC / "clip_scores.parquet")

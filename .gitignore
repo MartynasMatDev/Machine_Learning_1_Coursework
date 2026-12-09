@@ -6,7 +6,7 @@ data/raw/images/
 
 # --- Modeliai (dideli; perkuriami: python run_all.py) ---
 models/clip/*.onnx
-models/trained/
+# models/main/ (tinklo svoriai, ~17 MB) — repozitorijoje, kad prognozei nereikėtų mokyti
 experiments/*/models/
 
 # --- Tarpiniai / perkuriami failai ---
@@ -15,12 +15,9 @@ data/processed/colors_partial.jsonl
 data/processed/images_index.json
 data/processed/clip_done_*.txt
 data/processed/text_tfidf.joblib
-data/processed/tune_folds.joblib
-data/processed/optuna_lgb.db*
 data/processed/preds/
 experiments/*/preds*/
 experiments/optuna_lgb.db*
-catboost_info/
 *.part
 # 160 MB — repozitorijoje laikomas dalimis clip_img_emb_part0.npy / part1.npy
 data/processed/nn/clip_img_emb.npy

@@ -9,16 +9,16 @@ RAW = RAW_DIR
 PROC = DATA / "processed"       # kešai (parquet / npy)
 MODELS = ROOT / "models"
 CLIP_DIR = MODELS / "clip"        # CLIP ONNX modeliai + BPE žodynas
-TRAINED = MODELS / "trained"      # apmokyti galutiniai modeliai (.joblib)
+MAIN = MODELS / "main"            # pagrindinis modelis: tinklo svoriai + būsena prognozei
 REPORTS = ROOT / "reports"
 FIG = REPORTS / "figures"
 
-for p in (DATA, RAW_DIR, PROC, MODELS, CLIP_DIR, TRAINED, REPORTS, FIG):
+for p in (DATA, RAW_DIR, PROC, MODELS, CLIP_DIR, MAIN, REPORTS, FIG):
     p.mkdir(parents=True, exist_ok=True)
 
 SEED = 42
 N_JOBS = int(os.environ.get("N_JOBS", os.cpu_count() or 4))     # gijų skaičius
-USE_GPU = os.environ.get("USE_GPU", "0") == "1"                # CatBoost / XGBoost / CLIP ant GPU
+USE_GPU = os.environ.get("USE_GPU", "0") == "1"                # tinklo mokymas (CUDA) ir CLIP ant GPU
 N_FOLDS = 5
 TEST_FRAC = 0.15
 
