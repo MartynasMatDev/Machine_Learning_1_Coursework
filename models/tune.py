@@ -3,8 +3,8 @@ LightGBM hiperparametrų derinimas su Optuna (tikslas — vidutinis 5-fold CV MA
 Fold'ų požymių matricos apskaičiuojamos vieną kartą ir kešuojamos, todėl bandymai greiti.
 Rezultatas: reports/best_params_lgb.json (naudoja eksperimentai su opcija "tuned").
 
-    python src/tune.py --trials 40
-    python src/tune.py --trials 40 --budget 150   # dalimis: tęsia iš data/processed/optuna_lgb.db
+    python models/tune.py --trials 40
+    python models/tune.py --trials 40 --budget 150   # dalimis: tęsia iš data/processed/optuna_lgb.db
 """
 from __future__ import annotations
 import argparse, json, os, sys, time

@@ -1,7 +1,7 @@
 # Rezultatų analizė
 
 Sugeneruota `python analysis/results_analysis.py`. Pagrindinis (main) modelis — **medžių modelių ir
-neuroninių tinklų ansamblis** su segmentų daugikliais (`src/ensemble.py`, `reports/ensemble.json`).
+neuroninių tinklų ansamblis** su segmentų daugikliais (`models/ensemble.py`, `reports/ensemble.json`).
 
 ## Santrauka
 

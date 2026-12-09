@@ -8,9 +8,10 @@
 | `results_analysis.py` | sugeneruoja `RESULTS.md` ir `figures/res_*.png` |
 | `style.py` | bendras grafikų stilius |
 | `figures/` | visi grafikai (PNG) |
+| `figures/modelio_schema.svg` / `.png` | pagrindinio modelio (ansamblio) schema |
 
 ```bash
-python analysis/eda.py                 # reikia data/processed/base.parquet (src/prepare.py)
+python analysis/eda.py                 # reikia data/processed/base.parquet (models/prepare.py)
 python analysis/results_analysis.py    # reikia reports/ ir data/processed/preds/ (run_all.py)
 ```
 

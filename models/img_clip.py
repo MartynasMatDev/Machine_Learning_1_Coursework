@@ -6,9 +6,9 @@ CLIP (ViT-B/32, ONNX) požymiai iš nuotraukų.
    zero-shot balai su tekstinėmis užklausomis (max ir mean per nuotraukas).
 
 Atnaujinamas: apdoroja kiek spėja per --budget s, progresas data/processed/clip_parts/.
-    python src/img_clip.py                 # visos nuotraukos (be laiko ribos)
-    python src/img_clip.py --budget 160    # tik 160 s, tada tęsti kitu paleidimu
-    python src/img_clip.py --finalize      # sujungia ir paskaičiuoja zero-shot balus
+    python models/img_clip.py                 # visos nuotraukos (be laiko ribos)
+    python models/img_clip.py --budget 160    # tik 160 s, tada tęsti kitu paleidimu
+    python models/img_clip.py --finalize      # sujungia ir paskaičiuoja zero-shot balus
 """
 from __future__ import annotations
 import argparse, os, sys, time

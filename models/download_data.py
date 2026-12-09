@@ -1,8 +1,8 @@
 """
 Parsisiunčia duomenų rinkinį (Zenodo) ir CLIP modelį (HuggingFace + OpenAI tokenizerio žodynas).
 Jau esami failai praleidžiami.
-    python src/download_data.py            # viskas (~3,3 GB)
-    python src/download_data.py --no-images  # tik lentelė ir aprašymai (~11 MB)
+    python models/download_data.py            # viskas (~3,3 GB)
+    python models/download_data.py --no-images  # tik lentelė ir aprašymai (~11 MB)
 """
 from __future__ import annotations
 import argparse, os, sys, urllib.request

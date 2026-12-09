@@ -1,6 +1,6 @@
 """
 Lentelės duomenų valymas, požymiai, dublikatų grupės ir fold'ai.
-    python src/prepare.py
+    python models/prepare.py
 Rezultatas: data/processed/base.parquet
 """
 from __future__ import annotations

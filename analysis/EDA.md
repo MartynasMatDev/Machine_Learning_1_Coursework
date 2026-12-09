@@ -10,7 +10,7 @@ Sugeneruota `python analysis/eda.py`. Duomenys: *Real Estate Southern Spain 2024
    o pagrindinė metrika — santykinė paklaida MAPE.
 2. **Duomenų klaida:** 1 711 objektų be „N Bedroom“ pavadinime (sklypai, komercinės patalpos, studijos)
    CSV faile turi **pasislinkusius stulpelius** — „miegamųjų“ lauke įrašytas plotas (iki 9 700 000).
-   `src/prepare.py` tai atstato; sklypams vienintelis skaičius traktuojamas kaip *sklypo*, ne pastato plotas.
+   `models/prepare.py` tai atstato; sklypams vienintelis skaičius traktuojamas kaip *sklypo*, ne pastato plotas.
 3. **Tipai:** apartment 4 227, villa 2 713, townhouse 1 598, penthouse 1 324, plot 874, finca 419, commercial 406, other 266, duplex 89, parking 66, studio 40. Sklypai ir komercinės patalpos — mažuma, bet jų
    kainos sklaida didžiausia (žr. 2 pav.).
 4. **Vieta lemia daug:** gyvenamųjų objektų kainos už m² mediana 3 396 €, o brangiausioje vietovėje

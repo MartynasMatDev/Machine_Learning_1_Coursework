@@ -15,7 +15,7 @@ import pandas as pd
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "models"))
 from style import plt, save, titled, BLUE, ORANGE, AQUA, GRAY, LIGHT_GRAY, TEXT2   # noqa: E402
 from config import PROC, REPORTS, TRAINED                                         # noqa: E402
 
@@ -204,7 +204,7 @@ def write_report(res, ens, f):
     md = f"""# Rezultatų analizė
 
 Sugeneruota `python analysis/results_analysis.py`. Pagrindinis (main) modelis — **medžių modelių ir
-neuroninių tinklų ansamblis** su segmentų daugikliais (`src/ensemble.py`, `reports/ensemble.json`).
+neuroninių tinklų ansamblis** su segmentų daugikliais (`models/ensemble.py`, `reports/ensemble.json`).
 
 ## Santrauka
 

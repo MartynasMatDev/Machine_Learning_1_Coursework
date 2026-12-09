@@ -1,6 +1,6 @@
 # Ankstesnės modelio versijos
 
-Projektas tobulintas trimis etapais. **Pagrindinis (main) modelis — v3**: jo kodas yra `src/`, rezultatai
+Projektas tobulintas trimis etapais. **Pagrindinis (main) modelis — v3**: jo kodas yra `models/`, rezultatai
 `reports/`, apmokyti modeliai `models/trained/`. Šiame aplanke laikomi **ankstesnių versijų rezultatai**
 palyginimui ir ataskaitai.
 
@@ -33,5 +33,5 @@ experiments/
     └── preds/                    # (ne git'e)
 ```
 
-Ankstesnių versijų **kodas** atskirai nelaikomas — jis išsivystė į dabartinį `src/` (pakeitimų istorija — git).
+Ankstesnių versijų **kodas** atskirai nelaikomas — jis išsivystė į dabartinį `models/` (pakeitimų istorija — git).
 Kiekvienos versijos README aprašo, kuo ji skyrėsi nuo dabartinės.

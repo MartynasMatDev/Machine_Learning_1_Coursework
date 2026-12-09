@@ -6,7 +6,7 @@ klasterių dalys sumuojamos į FIKSUOTUS atspalvių / šviesumo intervalus.
 Objektui: vidurkis ir maksimumas per jo nuotraukas.
 
 Atnaujinamas (resumable): apdoroja kiek spėja per --budget sekundžių ir saugo progresą.
-    python src/img_colors.py               # (--budget 160 — riboti laiką ir tęsti vėliau)
+    python models/img_colors.py               # (--budget 160 — riboti laiką ir tęsti vėliau)
 """
 from __future__ import annotations
 import argparse, colorsys, json, os, sys, time

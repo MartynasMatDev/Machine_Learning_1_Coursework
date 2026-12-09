@@ -1,6 +1,6 @@
 # --- Duomenų rinkinys ---
 # data/raw/properties.csv, descriptions.tar.gz, readme.txt — repozitorijoje (~11 MB).
-# Nuotraukos per didelės GitHub'ui (2,7 GB; failo limitas 100 MB) — python src/download_data.py
+# Nuotraukos per didelės GitHub'ui (2,7 GB; failo limitas 100 MB) — python models/download_data.py
 data/raw/images.tar.gz
 data/raw/images/
 

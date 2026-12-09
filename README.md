@@ -24,23 +24,14 @@ nuotraukų dėmesio mechanizmu) ansamblis. Test MAPE 22,81 %**, MdAPE 16,03 %, R
 
 ## Pagrindinis modelis
 
-```
-lentelė, tekstas, geografija, CLIP balai ─→ požymiai ─┬─ LightGBM (3 seed'ai)
-                                                      ├─ CatBoost ×2 · XGBoost · KNN (savas)
-16 nuotraukų (CLIP vektoriai) ───────────────────────┼─ NN MLP · NN Huber
-                                                      └─ NN su nuotraukų dėmesiu (img, multi)
-                                                                     │
-                                     svertinis vidurkis (svoriai parinkti pagal OOF MAPE)
-                                                                     │
-                                          × segmento daugiklis ─→ kainos prognozė
-```
+![Pagrindinio modelio schema](analysis/figures/modelio_schema.png)
 
 | | |
 |---|---|
 | Ansamblio nariai ir svoriai | `lgb_seeds` 0,22 · `nn_huber` 0,18 · `nn_img` 0,17 · `cat_sel` 0,15 · `nn_multi` 0,13 · `xgb_full` 0,06 · `cat_full` 0,05 · `nn_mlp` 0,03 |
 | Segmentų daugikliai | butai ×0,97 · namai ×0,97 · sklypai ×0,88 · komercinės / kita ×0,84 |
 | Test MAPE pagal segmentą | butai 17,0 % · namai 21,6 % · sklypai 43,5 % · komercinės / kita 50,5 % |
-| Kur aprašytas | `reports/ensemble.json` (svoriai, daugikliai, OOF ir test metrikos), `src/ensemble.py` |
+| Kur aprašytas | `reports/ensemble.json` (svoriai, daugikliai, OOF ir test metrikos), `models/ensemble.py` |
 | Kaip atkurti | `python run_all.py --skip-images` |
 
 Visi svoriai ir daugikliai parinkti pagal kryžminės validacijos (OOF) prognozes; atidėtas test rinkinys
@@ -53,7 +44,7 @@ Visi svoriai ir daugikliai parinkti pagal kryžminės validacijos (OOF) prognoze
 ├── run_all.py                 # visas pipeline vienu paleidimu
 ├── requirements.txt, Dockerfile, .dockerignore
 │
-├── src/                       # MAIN modelio kodas
+├── models/                    # MAIN modelis: kodas + modelių failai (žr. models/README.md)
 │   ├── config.py              # keliai, SEED, N_JOBS, USE_GPU
 │   ├── download_data.py       # duomenų ir CLIP modelių parsisiuntimas
 │   ├── prepare.py             # valymas, požymiai, fold'ai  → data/processed/base.parquet
@@ -65,7 +56,9 @@ Visi svoriai ir daugikliai parinkti pagal kryžminės validacijos (OOF) prognoze
 │   ├── train.py               # medžių ir kt. modeliai: 5-fold CV, galutinis apmokymas
 │   ├── tune.py                # Optuna (LightGBM)
 │   ├── nn.py                  # neuroniniai tinklai (PyTorch)
-│   └── ensemble.py            # ansamblis
+│   ├── ensemble.py            # ansamblis
+│   ├── clip/                  # CLIP ONNX modeliai + tokenizerio žodynas
+│   └── trained/               # apmokyti galutiniai modeliai (.joblib, ne git'e)
 │
 ├── data/
 │   ├── raw/                   # properties.csv, descriptions.tar.gz, readme.txt (images.tar.gz — ne git'e)
@@ -77,7 +70,6 @@ Visi svoriai ir daugikliai parinkti pagal kryžminės validacijos (OOF) prognoze
 │   └── figures/               # 18 grafikų (PNG)
 │
 ├── reports/                   # MAIN rezultatai: results.csv, ensemble.json, Optuna
-├── models/                    # clip/ (ONNX), trained/ (.joblib) — žr. models/README.md
 ├── experiments/               # ankstesnės versijos v1, v2 (rezultatai) — žr. experiments/README.md
 │
 ├── backend/                   # FastAPI servisas (kuriamas)
@@ -103,12 +95,12 @@ PyTorch be ~2 GB CUDA bibliotekų (jei nėra NVIDIA GPU):
 Atskiri žingsniai:
 
 ```bash
-python src/prepare.py                              # duomenų valymas ir požymiai
-python src/train.py --list                         # visi eksperimentai
-python src/train.py --exp lgb_seeds cat_sel        # 5-fold CV
-python src/nn.py --exp nn_img                      # neuroninis tinklas, 5-fold CV
-python src/train.py --final --exp lgb_seeds        # apmokyti ant viso train, prognozuoti test
-python src/ensemble.py lgb_seeds cat_sel nn_img    # ansamblis
+python models/prepare.py                              # duomenų valymas ir požymiai
+python models/train.py --list                         # visi eksperimentai
+python models/train.py --exp lgb_seeds cat_sel        # 5-fold CV
+python models/nn.py --exp nn_img                      # neuroninis tinklas, 5-fold CV
+python models/train.py --final --exp lgb_seeds        # apmokyti ant viso train, prognozuoti test
+python models/ensemble.py lgb_seeds cat_sel nn_img    # ansamblis
 python analysis/eda.py                             # duomenų analizės grafikai
 python analysis/results_analysis.py                # rezultatų grafikai
 ```
@@ -167,8 +159,8 @@ požymiais, ~1 val. su CPU). Rezultatai: `reports/`, `analysis/EDA.md`, `analysi
 docker run --rm -v "${PWD}:/app" nt-kainos python run_all.py
 
 # vienas eksperimentas / eksperimentų sąrašas
-docker run --rm -v "${PWD}:/app" nt-kainos python src/train.py --exp lgb_full
-docker run --rm -v "${PWD}:/app" nt-kainos python src/train.py --list
+docker run --rm -v "${PWD}:/app" nt-kainos python models/train.py --exp lgb_full
+docker run --rm -v "${PWD}:/app" nt-kainos python models/train.py --list
 
 # daugiau gijų ar nuotraukų objektui
 docker run --rm -e N_JOBS=16 -e MAX_IMGS=24 -v "${PWD}:/app" nt-kainos python run_all.py
@@ -192,20 +184,20 @@ docker run --rm -it -v "${PWD}:/app" nt-kainos bash
 
 | Žingsnis | Failas | Rezultatas |
 |---|---|---|
-| 1. Duomenys | `src/download_data.py` | trūkstami `data/raw/*` failai, CLIP ONNX modeliai |
-| 2. Valymas, požymiai, fold'ai | `src/prepare.py` (+ `src/geo.py`) | `data/processed/base.parquet` |
-| 3. Nuotraukų indeksas | `src/images_index.py` | išpakuoja `data/raw/images.tar.gz` → `data/raw/images/` |
-| 4. CLIP | `src/img_clip.py`, `--finalize` | `clip_scores.parquet`, `clip_mean_emb.npy`, `clip_parts/` |
-| 5. Spalvos (K-means, savas) | `src/img_colors.py` | `colors.parquet` |
-| 6. Hiperparametrai (Optuna) | `src/tune.py` | `reports/best_params_lgb.json` |
-| 7. Medžių ir kt. modeliai (5-fold CV) | `src/train.py --exp ...` | `reports/results.csv` |
-| 8. Neuroniniai tinklai (5-fold CV) | `src/nn.py --exp ...` | `reports/results.csv` |
-| 9. Galutiniai modeliai + test | `src/train.py --final ...`, `src/nn.py --final ...` | `models/*.joblib`, test prognozės |
-| 10. Ansamblis | `src/ensemble.py` | `reports/ensemble.json` |
+| 1. Duomenys | `models/download_data.py` | trūkstami `data/raw/*` failai, CLIP ONNX modeliai |
+| 2. Valymas, požymiai, fold'ai | `models/prepare.py` (+ `models/geo.py`) | `data/processed/base.parquet` |
+| 3. Nuotraukų indeksas | `models/images_index.py` | išpakuoja `data/raw/images.tar.gz` → `data/raw/images/` |
+| 4. CLIP | `models/img_clip.py`, `--finalize` | `clip_scores.parquet`, `clip_mean_emb.npy`, `clip_parts/` |
+| 5. Spalvos (K-means, savas) | `models/img_colors.py` | `colors.parquet` |
+| 6. Hiperparametrai (Optuna) | `models/tune.py` | `reports/best_params_lgb.json` |
+| 7. Medžių ir kt. modeliai (5-fold CV) | `models/train.py --exp ...` | `reports/results.csv` |
+| 8. Neuroniniai tinklai (5-fold CV) | `models/nn.py --exp ...` | `reports/results.csv` |
+| 9. Galutiniai modeliai + test | `models/train.py --final ...`, `models/nn.py --final ...` | `models/trained/*.joblib`, test prognozės |
+| 10. Ansamblis | `models/ensemble.py` | `reports/ensemble.json` |
 | 11. Analizė | `analysis/eda.py`, `analysis/results_analysis.py` | `analysis/EDA.md`, `analysis/RESULTS.md`, `analysis/figures/` |
 
 Visi žingsniai **tęsiami po nutrūkimo** (išsaugomi tarpiniai rezultatai).
-Eksperimentų sąrašas: `python src/train.py --list`. Optuna iš naujo: `python run_all.py --tune`.
+Eksperimentų sąrašas: `python models/train.py --list`. Optuna iš naujo: `python run_all.py --tune`.
 Jei `torch` neįdiegtas, `run_all.py` neuroninius tinklus praleidžia ir ansamblį sudaro tik iš medžių modelių.
 
 ## Kas testuojama
@@ -241,7 +233,7 @@ požymių grupę, kad matytųsi jos indėlis:
 *c) Mokymo variantai:* `lgb_tuned` (Optuna parametrai), `lgb_q` / `lgb_sel_q` / `cat_q` (kvantilinė
 nuostolių funkcija, α = 0,45 — MAPE baudžia per dideles prognozes labiau), `lgb_seeds` (3 seed'ų vidurkis).
 
-*d) Neuroniniai tinklai* (`src/nn.py`, PyTorch, 3 seed'ų vidurkis kiekvienam fold'ui):
+*d) Neuroniniai tinklai* (`models/nn.py`, PyTorch, 3 seed'ų vidurkis kiekvienam fold'ui):
 
 | Tinklas | Architektūra | Nuostoliai |
 |---|---|---|
@@ -256,7 +248,7 @@ train dalies. Tinklai naudoja tuos pačius nuo fold'o priklausančius požymius 
 **2. Galutinis apmokymas** — 15 modelių apmokomi ant viso train ir **vieną kartą** įvertinami
 atidėtame test rinkinyje (n = 1 799).
 
-**3. Ansamblis** (`src/ensemble.py`) — modelių prognozės sujungiamos svertiniu vidurkiu. Svoriai
+**3. Ansamblis** (`models/ensemble.py`) — modelių prognozės sujungiamos svertiniu vidurkiu. Svoriai
 (≥ 0, suma 1), bendras kainos daugiklis ir **atskiri daugikliai segmentams** (butai, namai, sklypai,
 komercinės / kita) parenkami minimizuojant OOF MAPE (ne test!), tada rezultatas patikrinamas test rinkinyje.
 

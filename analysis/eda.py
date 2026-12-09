@@ -4,7 +4,7 @@ Duomenų analizė (EDA): grafikai → analysis/figures/eda_*.png, ataskaita → 
     python analysis/eda.py
 
 Naudoja neapdorotą properties.csv (duomenų problemoms parodyti) ir paruoštą
-data/processed/base.parquet (po src/prepare.py).
+data/processed/base.parquet (po models/prepare.py).
 """
 from __future__ import annotations
 import os, sys
@@ -14,7 +14,7 @@ import pandas as pd
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE.parent / "src"))
+sys.path.insert(0, str(HERE.parent / "models"))
 from style import plt, save, titled, BLUE, ORANGE, AQUA, GRAY, LIGHT_GRAY, TEXT2, SEQ   # noqa: E402
 from config import RAW_DIR, PROC                                                       # noqa: E402
 
@@ -221,7 +221,7 @@ Sugeneruota `python analysis/eda.py`. Duomenys: *Real Estate Southern Spain 2024
    o pagrindinė metrika — santykinė paklaida MAPE.
 2. **Duomenų klaida:** {sp(f['n_shift'])} objektų be „N Bedroom“ pavadinime (sklypai, komercinės patalpos, studijos)
    CSV faile turi **pasislinkusius stulpelius** — „miegamųjų“ lauke įrašytas plotas (iki {sp(f['max_bed_raw'])}).
-   `src/prepare.py` tai atstato; sklypams vienintelis skaičius traktuojamas kaip *sklypo*, ne pastato plotas.
+   `models/prepare.py` tai atstato; sklypams vienintelis skaičius traktuojamas kaip *sklypo*, ne pastato plotas.
 3. **Tipai:** {', '.join(f'{t} {sp(n)}' for t, n in types.items())}. Sklypai ir komercinės patalpos — mažuma, bet jų
    kainos sklaida didžiausia (žr. 2 pav.).
 4. **Vieta lemia daug:** gyvenamųjų objektų kainos už m² mediana {sp(f['ppm2_med'])} €, o brangiausioje vietovėje

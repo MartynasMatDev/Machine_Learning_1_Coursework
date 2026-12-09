@@ -10,8 +10,8 @@ Neuroniniai tinklai (PyTorch), tie patys fold'ai ir nuo fold'o priklausantys po�
 Nuostoliai: tiesiogiai MAPE = mean(|exp(ŷ − y) − 1|), y = log(kaina) (pasirinktinai Huber).
 Early stopping pagal vidinį 10 % pjūvį iš train dalies (ne pagal validacijos fold'ą).
 
-    python src/nn.py --exp nn_mlp nn_multi           # 5-fold CV → reports/results.csv
-    python src/nn.py --final --exp nn_mlp nn_multi   # apmokyti ant viso train, prognozuoti test
+    python models/nn.py --exp nn_mlp nn_multi           # 5-fold CV → reports/results.csv
+    python models/nn.py --final --exp nn_mlp nn_multi   # apmokyti ant viso train, prognozuoti test
 Reikia: pip install torch. Nuotraukų šakai — data/processed/nn/ (repozitorijoje 2 dalimis, sujungiama automatiškai).
 """
 from __future__ import annotations

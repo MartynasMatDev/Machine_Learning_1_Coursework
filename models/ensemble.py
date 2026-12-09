@@ -6,7 +6,7 @@ Ansamblis.
 Daugiklis koreguoja log-modelio poslinkį: MAPE optimumas yra žemiau medianos.
 Viskas parenkama pagal OOF; atidėtas test rinkinys įvertinamas vieną kartą.
 
-    python src/ensemble.py lgb_seeds cat_full xgb_full knn_reg
+    python models/ensemble.py lgb_seeds cat_full xgb_full knn_reg
 """
 from __future__ import annotations
 import os, sys, json

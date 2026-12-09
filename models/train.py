@@ -2,9 +2,9 @@
 Bendras CV ciklas: vienas eksperimentas = požymių rinkinys + modelis (+ parametrai).
 Visi eksperimentai naudoja tuos pačius fold'us (base.parquet: fold, is_test).
 
-    python src/train.py --list                     # eksperimentų sąrašas
-    python src/train.py --exp lgb_full cat_full    # 5-fold CV
-    python src/train.py --final --exp lgb_full     # apmokyti ant viso train ir prognozuoti test
+    python models/train.py --list                     # eksperimentų sąrašas
+    python models/train.py --exp lgb_full cat_full    # 5-fold CV
+    python models/train.py --final --exp lgb_full     # apmokyti ant viso train ir prognozuoti test
 
 Rezultatai: reports/results.csv, OOF / test prognozės: data/processed/preds/
 Tikslas y = log(price). Nuo fold'o priklausantys požymiai (target encoding, KNN comps,
@@ -351,7 +351,7 @@ def exp_params(exp):
         if p.exists():
             params = {**json.loads(p.read_text()), **params}
         else:
-            print(f"[{exp}] {p.name} nerasta — naudojami numatytieji parametrai (paleiskite src/tune.py)")
+            print(f"[{exp}] {p.name} nerasta — naudojami numatytieji parametrai (paleiskite models/tune.py)")
     seeds = params.pop("seeds", [SEED])
     return model, opts, params, seeds
 
