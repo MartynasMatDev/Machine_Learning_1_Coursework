@@ -1,0 +1,7 @@
+# Backend (FastAPI) — papildomai prie ../requirements.txt
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+# testams
+pytest>=8
+httpx>=0.27
