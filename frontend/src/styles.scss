@@ -1,0 +1,483 @@
+// IBM Carbon Design System — White tema. Šriftai (IBM Plex) talpinami lokaliai.
+@use '@carbon/react/scss/config' with (
+  $css--font-face: false
+);
+@use '@carbon/react/scss/reset';
+@use '@carbon/react/scss/theme';     // numatytoji tema — White
+@use '@carbon/react/scss/zone';
+@use '@carbon/react/scss/layer';
+@use '@carbon/react/scss/layout';
+@use '@carbon/react/scss/type' as type-classes;
+@use '@carbon/react/scss/grid';
+// tik naudojami komponentai
+@use '@carbon/react/scss/components/ui-shell';
+@use '@carbon/react/scss/components/button';
+@use '@carbon/react/scss/components/tag';
+@use '@carbon/react/scss/components/tabs';
+@use '@carbon/react/scss/components/progress-indicator';
+@use '@carbon/react/scss/components/tile';
+@use '@carbon/react/scss/components/data-table';
+@use '@carbon/react/scss/components/content-switcher';
+@use '@carbon/react/scss/components/combo-box';
+@use '@carbon/react/scss/components/list-box';
+@use '@carbon/react/scss/components/multiselect';
+@use '@carbon/react/scss/components/dropdown';
+@use '@carbon/react/scss/components/text-input';
+@use '@carbon/react/scss/components/text-area';
+@use '@carbon/react/scss/components/file-uploader';
+@use '@carbon/react/scss/components/inline-loading';
+@use '@carbon/react/scss/components/notification';
+@use '@carbon/react/scss/components/form';
+@use '@carbon/react/scss/components/tooltip';
+@use '@carbon/react/scss/components/popover';
+@use '@carbon/react/scss/components/link';
+@use '@carbon/react/scss/components/checkbox';
+@use '@carbon/react/scss/components/loading';
+@use '@carbon/react/scss/spacing' as *;
+@use '@carbon/react/scss/type' as type;
+@use '@carbon/react/scss/breakpoint' as bp;
+
+:root {
+  @include theme.theme();
+  --header-h: 3rem;
+  --max-w: 99rem;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+
+body {
+  background: var(--cds-background);
+  color: var(--cds-text-primary);
+  font-feature-settings: "tnum" 1;
+}
+
+// ------------------------------------------------------------------ apvalkalas
+.app-main {
+  padding-top: var(--header-h);
+}
+
+// didesni tarpai tarp sekcijų ir 10 % tuščios vietos kairėje / dešinėje
+.page-section {
+  scroll-margin-top: var(--header-h);
+  padding: $spacing-12 0;               // 6rem
+  border-top: 1px solid var(--cds-border-subtle-01);
+  @include bp.breakpoint(md) { padding: $spacing-13 10%; }   // 10rem, 10 %
+
+  &.alt { background: var(--cds-layer-01); }
+  &.first { border-top: none; @include bp.breakpoint(md) { padding-top: $spacing-10; } }
+}
+
+.page-section > .cds--css-grid { max-inline-size: none; }
+
+.cds--header__nav { padding-left: 0; }
+.cds--header__menu-item[aria-current="true"],
+.cds--header__menu-item.active {
+  color: var(--cds-text-primary);
+}
+
+.section-eyebrow {
+  @include type.type-style('label-02');
+  color: var(--cds-text-secondary);
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+  margin-bottom: $spacing-03;
+  text-transform: none;
+}
+
+.section-title {
+  @include type.type-style('fluid-heading-05', true);
+  margin-bottom: $spacing-05;
+}
+
+.section-lead {
+  @include type.type-style('body-02');
+  color: var(--cds-text-secondary);
+  max-width: 48rem;
+  margin-bottom: $spacing-07;
+}
+
+.sub-title {
+  @include type.type-style('heading-03');
+  margin: $spacing-10 0 $spacing-06;
+}
+
+.muted { color: var(--cds-text-secondary); }
+.helper { @include type.type-style('helper-text-01'); color: var(--cds-text-helper); }
+.mono { font-family: 'IBM Plex Mono', monospace; }
+
+.stack { display: flex; flex-direction: column; gap: $spacing-05; }
+.row { display: flex; flex-wrap: wrap; gap: $spacing-03; align-items: center; }
+.gap-top { margin-top: $spacing-07; }
+
+// Carbon tile su antrašte (grafikams)
+.panel {
+  background: var(--cds-layer-01);
+  border: 1px solid var(--cds-border-subtle-01);
+  padding: $spacing-05;
+  height: 100%;
+  min-width: 0;
+  .alt & { background: var(--cds-layer-02); }
+
+  h4 { @include type.type-style('heading-02'); }
+  .panel-sub { @include type.type-style('helper-text-01'); color: var(--cds-text-helper); margin: $spacing-02 0 $spacing-05; }
+}
+
+.grid-gap > * { margin-bottom: $spacing-06; }
+
+// skaičių plytelės
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 1px;
+  background: var(--cds-border-subtle-01);
+  border: 1px solid var(--cds-border-subtle-01);
+}
+
+.kpi {
+  background: var(--cds-layer-01);
+  padding: $spacing-05;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+  .alt & { background: var(--cds-layer-02); }
+
+  .kpi-label { @include type.type-style('label-01'); color: var(--cds-text-secondary); }
+  .kpi-value { @include type.type-style('fluid-heading-04', true); font-weight: 300; }
+  .kpi-hint { @include type.type-style('helper-text-01'); color: var(--cds-text-helper); }
+
+  &.accent {
+    background: var(--cds-background-inverse);
+    color: var(--cds-text-inverse);
+    .kpi-label, .kpi-hint { color: var(--cds-text-inverse); opacity: .8; }
+  }
+}
+
+// ------------------------------------------------------------------ modeliai
+// modelio pasirinkimas — didelės plytelės, pagrindinis per vidurį
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: $spacing-06;
+  align-items: center;
+  margin-top: $spacing-07;
+  @include bp.breakpoint-down(lg) { grid-template-columns: minmax(0, 1fr); .stage-center { order: -1; } }
+}
+.stage-side, .stage-center { display: flex; flex-direction: column; gap: $spacing-06; }
+
+.model-tile.cds--tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+  padding: $spacing-06;
+  width: 100%;
+  color: var(--cds-text-primary);
+  border: 1px solid var(--cds-border-subtle-01);
+
+  .mt-top { display: flex; justify-content: space-between; align-items: center; color: var(--cds-icon-secondary); }
+  .mt-kind { @include type.type-style('label-01'); color: var(--cds-text-secondary); }
+  .mt-name { @include type.type-style('heading-03'); }
+  .mt-tagline { @include type.type-style('body-01'); color: var(--cds-text-secondary); }
+  .mt-metric { @include type.type-style('fluid-heading-04', true); font-weight: 300; }
+  .mt-metric small { @include type.type-style('label-01'); color: var(--cds-text-secondary); margin-left: $spacing-03; }
+  .mt-rank { @include type.type-style('label-02'); }
+
+  &.featured {
+    padding: $spacing-08 $spacing-07;
+    .mt-name { @include type.type-style('fluid-heading-04', true); }
+    .mt-metric { @include type.type-style('fluid-display-01', true); font-weight: 300; }
+  }
+  // pasirinktas — rėmelis aplink (ne juosta viršuje)
+  &.selected { border-color: var(--cds-interactive); box-shadow: inset 0 0 0 1px var(--cds-interactive); }
+}
+
+.detail {
+  margin-top: $spacing-10;
+  scroll-margin-top: calc(var(--header-h) + 1rem);
+}
+
+.detail-head {
+  display: flex;
+  justify-content: space-between;
+  gap: $spacing-05;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  margin-bottom: $spacing-07;
+  h3 { @include type.type-style('fluid-heading-04', true); }
+  p { @include type.type-style('body-02'); color: var(--cds-text-secondary); max-width: 46rem; margin-top: $spacing-03; }
+}
+
+.steps { list-style: none; display: flex; flex-direction: column; border-top: 1px solid var(--cds-border-subtle-01); max-width: 56rem; }
+.step {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  gap: $spacing-05;
+  padding: $spacing-05 0;
+  border-bottom: 1px solid var(--cds-border-subtle-01);
+  .step-n { @include type.type-style('code-02'); color: var(--cds-interactive); padding-top: 2px; }
+  h5 { @include type.type-style('heading-02'); margin-bottom: $spacing-02; }
+  p { @include type.type-style('body-01'); color: var(--cds-text-secondary); }
+}
+
+// ------------------------------------------------------------------ palyginimas
+.board { display: flex; flex-direction: column; }
+.board-row {
+  display: grid;
+  grid-template-columns: 2rem minmax(8rem, 12rem) minmax(0, 1fr) 5rem;
+  gap: $spacing-05;
+  align-items: center;
+  padding: $spacing-04 $spacing-03;
+  border: none;
+  border-bottom: 1px solid var(--cds-border-subtle-01);
+  background: transparent;
+  color: var(--cds-text-primary);
+  cursor: pointer;
+  text-align: left;
+  @include type.type-style('body-compact-01');
+  &:hover { background: var(--cds-layer-hover-01); }
+  &:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+  .br-rank { @include type.type-style('code-02'); color: var(--cds-text-secondary); }
+  .br-track { height: 0.5rem; background: var(--cds-layer-accent-01); }
+  .br-bar { display: block; height: 100%; background: var(--cds-border-strong-01); }
+  .br-val { text-align: right; @include type.type-style('heading-compact-01'); }
+  &.primary { background: var(--cds-highlight); .br-bar { background: var(--cds-interactive); } }
+  &.best .br-bar { background: #8a3ffc; }
+  @include bp.breakpoint-down(md) {
+    grid-template-columns: 1.5rem minmax(0, 1fr) 4.5rem;
+    .br-track { grid-column: 2 / 4; grid-row: 2; }
+  }
+}
+
+.verdict {
+  background: var(--cds-background-inverse);
+  color: var(--cds-text-inverse);
+  padding: $spacing-07;
+  height: 100%;
+  display: flex; flex-direction: column; gap: $spacing-05;
+  svg { fill: #a6c8ff; }
+  h4 { @include type.type-style('heading-03'); }
+  p { @include type.type-style('body-02'); }
+}
+
+.cds--data-table td.num, .cds--data-table th.num { text-align: right; }
+.cds--data-table th.num .cds--table-header-label { text-align: right; }
+.row-primary td { background: var(--cds-highlight) !important; }
+.yn { display: inline-flex; gap: $spacing-02; align-items: center; svg { flex: none; } }
+.yn.yes svg { fill: var(--cds-support-success); }
+.yn.no svg { fill: var(--cds-support-error); }
+.yn.partly svg { fill: var(--cds-icon-secondary); }
+
+.model-banner { display: flex; flex-wrap: wrap; gap: $spacing-03 $spacing-04; align-items: center; margin: -$spacing-03 0 $spacing-07; }
+
+// ------------------------------------------------------------------ nuotraukų požymiai
+.hl { display: flex; flex-direction: column; gap: $spacing-05; }
+.hl-obj { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(4rem, 1.2fr) auto; gap: $spacing-04; align-items: center; @include type.type-style('body-compact-01'); }
+.meter { height: 0.5rem; background: var(--cds-layer-accent-01); span { display: block; height: 100%; background: #8a3ffc; } }
+.hl-val { @include type.type-style('label-01'); color: var(--cds-text-secondary); white-space: nowrap; }
+.stackbar { display: flex; height: 0.75rem; gap: 1px; span { display: block; min-width: 3px; } }
+.legend { display: flex; flex-wrap: wrap; gap: $spacing-02 $spacing-05; @include type.type-style('label-01'); color: var(--cds-text-secondary);
+  span { display: inline-flex; gap: $spacing-02; align-items: center; } i { width: 0.625rem; height: 0.625rem; display: inline-block; } }
+
+// ------------------------------------------------------------------ prognozė
+.form-panel {
+  background: var(--cds-layer-01);
+  padding: $spacing-06;
+  .alt & { background: var(--cds-layer-02); }
+  .cds--form { display: flex; flex-direction: column; gap: $spacing-06; }
+}
+.form-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: $spacing-06 $spacing-05;
+  @include bp.breakpoint-down(md) { grid-template-columns: minmax(0, 1fr); } }
+
+.price-tile {
+  background: var(--cds-background-inverse);
+  color: var(--cds-text-inverse);
+  padding: $spacing-07;
+  display: flex; flex-direction: column; gap: $spacing-03;
+  .pl { @include type.type-style('label-02'); opacity: .8; }
+  .pv { @include type.type-style('fluid-display-01', true); font-weight: 300; }
+  .pr { @include type.type-style('body-01'); opacity: .9; }
+}
+.empty-result {
+  border: 1px dashed var(--cds-border-strong-01);
+  padding: $spacing-09 $spacing-07;
+  display: flex; flex-direction: column; gap: $spacing-04; align-items: flex-start;
+  color: var(--cds-text-secondary);
+  svg { fill: var(--cds-interactive); }
+}
+.sticky { position: sticky; top: calc(var(--header-h) + 1rem); @include bp.breakpoint-down(lg) { position: static; } }
+
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: $spacing-03; margin-top: $spacing-04; }
+.thumb { position: relative; aspect-ratio: 1; overflow: hidden; background: var(--cds-layer-02);
+  img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  button { position: absolute; top: 0; right: 0; } }
+
+// ------------------------------------------------------------------ apačia
+.footer {
+  background: var(--cds-background-inverse);
+  color: var(--cds-text-inverse);
+  padding: $spacing-07 0 $spacing-09;
+  @include bp.breakpoint(md) { padding-inline: 10%; }
+  @include type.type-style('body-01');
+  a { color: #78a9ff; }
+  .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: $spacing-05; }
+}
+
+.state { display: flex; flex-direction: column; align-items: flex-start; gap: $spacing-04; padding: $spacing-07 0; }
+
+// Carbon Charts — šriftas ir fonas kaip puslapio
+.cds--chart-holder { background: transparent !important; }
+.chart-box { min-height: 1px; }
+
+// vidinis 16 stulpelių tinklelis (sekcijų viduje, be Carbon Grid paraščių dvigubinimo)
+.cols {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: $spacing-06;
+  align-items: stretch;
+  > * { grid-column: span 16; min-width: 0; }
+  @include bp.breakpoint(lg) {
+    > .s-6 { grid-column: span 6; }
+    > .s-7 { grid-column: span 7; }
+    > .s-8 { grid-column: span 8; }
+    > .s-9 { grid-column: span 9; }
+    > .s-10 { grid-column: span 10; }
+  }
+}
+
+
+// ------------------------------------------------------------------ modelių animacijos
+.anim {
+  background: var(--cds-layer-01);
+  border: 1px solid var(--cds-border-subtle-01);
+  padding: $spacing-06;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+}
+
+.anim-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  font-family: 'IBM Plex Sans', sans-serif;
+
+  .edge { stroke: var(--cds-border-subtle-01); stroke-width: 1; transition: stroke 300ms, opacity 300ms; }
+  .edge.on { stroke: var(--cds-interactive); stroke-width: 1.5; stroke-dasharray: 5 7; animation: flow 0.9s linear infinite; }
+
+  .neuron { fill: var(--cds-layer-02); stroke: var(--cds-border-strong-01); stroke-width: 1.5; transition: fill 300ms, stroke 300ms; }
+  .neuron.done { fill: #d0e2ff; stroke: #78a9ff; }
+  .neuron.on { fill: var(--cds-interactive); stroke: var(--cds-interactive); animation: pulse 0.9s ease-in-out infinite alternate; }
+
+  .box rect { fill: var(--cds-layer-02); stroke: var(--cds-border-subtle-01); transition: fill 300ms, stroke 300ms; }
+  .box.done rect { stroke: #78a9ff; }
+  .box.on rect { fill: #edf5ff; stroke: var(--cds-interactive); stroke-width: 2; }
+  .box.out rect { fill: var(--cds-background-inverse); stroke: none; }
+  .box.out.on rect { fill: var(--cds-interactive); }
+  .box.out text { fill: var(--cds-text-inverse); }
+
+  .lbl { font-size: 12px; fill: var(--cds-text-secondary); }
+  .lbl.tiny { font-size: 10px; }
+  .val { font-size: 11px; fill: var(--cds-text-primary); font-family: 'IBM Plex Mono', monospace; }
+  .big { font-size: 22px; font-weight: 300; }
+  .cap { font-size: 11px; fill: var(--cds-text-helper); font-family: 'IBM Plex Mono', monospace; }
+
+  .photo { cursor: pointer; outline: none; }
+  .photo rect:first-child { fill: #e5f6ff; stroke: #82cfff; transition: opacity 200ms; }
+  .photo .ph-icon { fill: #33b1ff; }
+  .photo.on rect:first-child { stroke: var(--cds-interactive); stroke-width: 2; }
+  .photo.off { opacity: 0.3; }
+  .photo:focus-visible rect:first-child { stroke: var(--cds-focus); stroke-width: 3; }
+  .att-bar { fill: #8a3ffc; transition: height 500ms cubic-bezier(0.2, 0, 0.38, 0.9); }
+  .photo text { transition: y 500ms cubic-bezier(0.2, 0, 0.38, 0.9); }
+}
+
+@keyframes flow { to { stroke-dashoffset: -24; } }
+@keyframes pulse { from { r: 8; } to { r: 11; } }
+@media (prefers-reduced-motion: reduce) {
+  .anim-svg .edge.on, .anim-svg .neuron.on, .ens-row.pulse .ens-bar { animation: none; }
+}
+
+.anim-controls { display: flex; flex-direction: column; gap: $spacing-05; }
+.anim-steps { width: 100%; min-width: 40rem; }
+.anim-scroll { overflow-x: auto; min-width: 0; }
+.anim-scroll .anim-svg { min-width: 40rem; }
+.anim { min-width: 0; }
+.anim-bar { display: flex; gap: $spacing-05; align-items: flex-start; @include bp.breakpoint-down(md) { flex-direction: column; } }
+.anim-text { @include type.type-style('body-01'); color: var(--cds-text-secondary); max-width: 52rem; padding-top: $spacing-03; strong { color: var(--cds-text-primary); } }
+
+.ens { min-width: 0; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: $spacing-07; align-items: center;
+  @include bp.breakpoint-down(lg) { grid-template-columns: minmax(0, 1fr); } }
+.ens-members { display: flex; flex-direction: column; gap: 2px; }
+.ens-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.5rem;
+  background: var(--cds-layer-02);
+  border-left: 3px solid transparent;
+  &.sel { border-left-color: var(--cds-interactive); background: var(--cds-layer-selected-01, #e0e0e0); }
+
+  .ens-main {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr) 4.5rem 3.5rem;
+    @include bp.breakpoint-down(md) { grid-template-columns: 5.5rem minmax(0, 1fr) 4.5rem 3rem; }
+    gap: $spacing-04;
+    align-items: center;
+    padding: $spacing-03;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    color: var(--cds-text-primary);
+    &:hover { background: var(--cds-layer-hover-02); }
+    &:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+  }
+  .ens-toggle {
+    display: grid; place-items: center;
+    border: none; background: transparent; cursor: pointer;
+    fill: var(--cds-icon-secondary);
+    &:hover { background: var(--cds-layer-hover-02); fill: var(--cds-icon-primary); }
+    &:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+  }
+  code { @include type.type-style('code-01'); }
+  .ens-track { height: 0.75rem; background: var(--cds-layer-accent-01); }
+  .ens-bar { display: block; height: 100%; background: var(--cds-interactive); transition: width 500ms, opacity 500ms; }
+  .ens-bar.nn { background: #8a3ffc; }
+  .ens-val { @include type.type-style('label-02'); text-align: right; }
+  .ens-w { @include type.type-style('label-02'); text-align: right; color: var(--cds-text-secondary); opacity: 0; transition: opacity 400ms; }
+  .ens-w.show { opacity: 1; }
+  &.off .ens-main { opacity: 0.35; .ens-bar { width: 0 !important; } }
+  &.pulse .ens-bar { animation: grow 0.7s cubic-bezier(0.2, 0, 0.38, 0.9) both; animation-delay: inherit; }
+}
+
+.ens-info {
+  margin-top: $spacing-04;
+  padding: $spacing-05;
+  background: var(--cds-layer-02);
+  border-left: 3px solid var(--cds-interactive);
+  display: flex; flex-direction: column; gap: $spacing-03;
+  code { @include type.type-style('code-02'); font-weight: 600; }
+  p { @include type.type-style('body-01'); color: var(--cds-text-primary); }
+}
+@keyframes grow { from { transform: scaleX(0); transform-origin: left; } to { transform: scaleX(1); transform-origin: left; } }
+
+.ens-flow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 0.7fr) auto minmax(0, 1fr); align-items: center; gap: $spacing-03;
+  @include bp.breakpoint-down(md) { grid-template-columns: minmax(0, 1fr); .ens-arrow { transform: rotate(90deg); justify-self: center; } } }
+.ens-arrow { color: var(--cds-icon-secondary); font-size: 1.25rem; }
+.ens-box {
+  display: flex; flex-direction: column; gap: $spacing-02;
+  padding: $spacing-04;
+  background: var(--cds-layer-02);
+  border: 1px solid var(--cds-border-subtle-01);
+  transition: background 300ms, border-color 300ms;
+  .lbl { @include type.type-style('label-01'); color: var(--cds-text-secondary); }
+  .big { @include type.type-style('heading-03'); font-weight: 300; }
+  &.done { border-color: #78a9ff; }
+  &.on { background: #edf5ff; border-color: var(--cds-interactive); }
+  &.out { background: var(--cds-background-inverse); color: var(--cds-text-inverse); border-color: transparent; .lbl { color: var(--cds-text-inverse); opacity: .8; } }
+  &.out.on { background: var(--cds-interactive); }
+}
