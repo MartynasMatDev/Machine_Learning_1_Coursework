@@ -1,0 +1,49 @@
+# Visas projektas per Docker.
+#
+#   docker compose up --build                         # tik svetainė → http://localhost:8000
+#   docker compose --profile models up --build        # pirma apmokomas modelis, tada paleidžiama svetainė
+#
+# Kitas prievadas: PORT=8080 docker compose up
+# Greitesnis mokymas (be 5-fold CV): TRAIN_ARGS=--no-cv docker compose --profile models up --build
+
+services:
+  # Neuroninių tinklų mokymas (run_all.py --skip-images): NN su nuotraukomis ir NN be nuotraukų.
+  # Rezultatai įrašomi į projekto aplanką (models/main/, models/nn_be_nuotrauku/, reports/, analysis/),
+  # kurį po to naudoja svetainė (web paleidžiamas tik sėkmingai pasibaigus mokymui).
+  models:
+    profiles: ["models"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: nt-kainos-models
+    pull_policy: build
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      HOME: /tmp
+      MPLCONFIGDIR: /tmp/mpl
+      USE_GPU: "0"
+    volumes:
+      - ./:/app
+    command: ["sh", "-c", "python run_all.py --skip-images ${TRAIN_ARGS:-}"]
+
+  # Svetainė: FastAPI + sukompiliuotas React frontend + CLIP nuotraukų modelis.
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    image: nt-kainos-web
+    pull_policy: build
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      NT_LOG_LEVEL: info
+    volumes:
+      # naujausi svoriai ir rezultatai iš projekto aplanko (atnaujinami po `--profile models`)
+      - ./models/main:/app/models/main:ro
+      - ./models/nn_be_nuotrauku:/app/models/nn_be_nuotrauku:ro
+      - ./reports:/app/reports:ro
+    depends_on:
+      models:
+        condition: service_completed_successfully
+        required: false
+    restart: unless-stopped

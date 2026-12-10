@@ -1,0 +1,37 @@
+# Svetainė (FastAPI + sukompiliuotas frontend + CLIP nuotraukoms) vienu konteineriu.
+#   docker compose up            → http://localhost:8000
+#   (arba: docker build -f Dockerfile.web -t nt-kainos-web . && docker run --rm -p 8000:8000 nt-kainos-web)
+
+# ---------------------------------------------------------------- 1. frontend
+FROM node:22-slim AS web
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund --loglevel=error
+COPY frontend/ ./
+RUN npm run build
+
+# ---------------------------------------------------------------- 2. CLIP vaizdo modelis (~335 MB, kešuojamas sluoksnis)
+FROM python:3.12-slim AS clip
+RUN python -c "import urllib.request as u; u.urlretrieve('https://huggingface.co/Qdrant/clip-ViT-B-32-vision/resolve/main/model.onnx', '/clip_vision.onnx')" \
+    && test -s /clip_vision.onnx
+
+# ---------------------------------------------------------------- 3. serveris
+FROM python:3.12-slim
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 MPLCONFIGDIR=/tmp/mpl
+COPY requirements.txt req/requirements.txt
+COPY backend/requirements.txt req/backend.txt
+RUN pip install torch --index-url https://download.pytorch.org/whl/cpu \
+    && pip install -r req/requirements.txt -r req/backend.txt
+RUN useradd -m app && install -d -o app -g app /app/data /app/models
+COPY --chown=app:app models/ models/
+COPY --chown=app:app --from=clip /clip_vision.onnx models/clip/clip_vision.onnx
+COPY --chown=app:app data/processed/ data/processed/
+COPY --chown=app:app reports/ reports/
+COPY --chown=app:app examples/ examples/
+COPY --chown=app:app backend/ backend/
+COPY --chown=app:app --from=web /web/dist frontend/dist
+USER app
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/health')"
+CMD ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--no-server-header"]
