@@ -1,0 +1,32 @@
+{
+  "model": "nn_be_nuotrauku",
+  "created": "2026-12-10 14:16",
+  "test": {
+    "MAPE": 25.6023,
+    "MdAPE": 18.6524,
+    "MAE": 352002.0253,
+    "RMSE_log": 0.4128,
+    "R2_log": 0.8343,
+    "R2": 0.476
+  },
+  "n_train": 10223,
+  "hp": {
+    "epochs": 200,
+    "batch": 256,
+    "lr": 0.002,
+    "wd": 0.0001,
+    "dropout": 0.2,
+    "patience": 25,
+    "seeds": [
+      42,
+      7,
+      2024
+    ]
+  },
+  "versions": {
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "sklearn": "1.10.0",
+    "torch": "2.15.0+cpu"
+  }
+}

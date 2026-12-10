@@ -15,6 +15,7 @@ prognozė naujam objektui — `models/predict.py`.
 ## Turinys
 
 - [Greita pradžia: prognozė](#greita-pradžia-prognozė)
+- [Svetainė: modeliai, prognozė, palyginimas](#svetainė-modeliai-prognozė-palyginimas)
 - [Repozitorijos struktūra](#repozitorijos-struktūra)
 - [Mokymas](#mokymas)
 - [Pipeline](#pipeline)
@@ -51,6 +52,19 @@ model.predict_one({"location": "Estepona, Costa del Sol", "title": "4 Bedroom De
 Nuotraukoms iš failų reikia CLIP ONNX modelio (`python models/download_data.py --no-images` jį parsisiunčia).
 Laukų aprašymas ir rezultato formatas — [models/README.md](models/README.md#prognozė-inference).
 
+## Svetainė: modeliai, prognozė, palyginimas
+
+```bash
+./serve.sh     # paruošia .venv, sukompiliuoja frontend'ą ir paleidžia serverį → http://127.0.0.1:8000
+./dev.sh       # kūrimo režimas: FastAPI --reload + Vite (http://localhost:5173)
+```
+
+Reikia Python 3.10+ ir Node.js 20+. React + Vite + TypeScript su IBM Carbon Design System (White tema),
+backend'as — FastAPI ([backend/README.md](backend/README.md)). Vienas ilgas puslapis su navigacija, kuri nuslenka į sekciją: didelės modelių pasirinkimo plytelės (pagrindinis per vidurį) (pagrindinis per vidurį)
+su aprašais ir interaktyviomis veikimo animacijomis, prognozė pasirinktu modeliu su paaiškinimu,
+palyginimas ir verdiktas, kuris geresnis, gyva test rinkinio statistika
+([frontend/README.md](frontend/README.md)). Docker: `docker build -f Dockerfile.web -t nt-kainos-web .`
+
 ## Repozitorijos struktūra
 
 ```
@@ -76,8 +90,9 @@ Laukų aprašymas ir rezultato formatas — [models/README.md](models/README.md#
 ├── reports/results.csv        # neuroninio tinklo CV ir test rezultatai
 ├── experiments/               # VISOS ankstesnės versijos ir jų rezultatai (v1, v2, v3 ansamblis)
 │
-├── backend/                   # FastAPI servisas (kuriamas)
-└── frontend/                  # vartotojo sąsaja (kuriama)
+├── serve.sh, dev.sh           # svetainės paleidimas (produkcinis / kūrimo)
+├── backend/                   # FastAPI servisas: API + frontend pateikimas, testai
+└── frontend/                  # React + Vite + TypeScript, IBM Carbon (White)
 ```
 
 ## Mokymas
