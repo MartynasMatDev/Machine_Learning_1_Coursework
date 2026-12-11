@@ -3,6 +3,7 @@ Parsisiunčia duomenų rinkinį (Zenodo) ir CLIP modelį (HuggingFace + OpenAI t
 Jau esami failai praleidžiami.
     python models/download_data.py            # viskas (~3,3 GB)
     python models/download_data.py --no-images  # tik lentelė ir aprašymai (~11 MB)
+    python models/download_data.py --clip       # tik CLIP vaizdo modelis prognozei su nuotraukomis (~350 MB)
 """
 from __future__ import annotations
 import argparse, os, sys, urllib.request
@@ -42,8 +43,12 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-images", action="store_true",
                     help="tik lentelė ir aprašymai: be images.tar.gz (2,7 GB) ir CLIP modelių")
+    ap.add_argument("--clip", action="store_true",
+                    help="tik tai, ko reikia prognozei su naujomis nuotraukomis: clip_vision.onnx + BPE žodynas")
     a = ap.parse_args()
     for dest, url in FILES.items():
+        if a.clip and dest.name not in ("clip_vision.onnx", "bpe_simple_vocab_16e6.txt.gz"):
+            continue
         if a.no_images and (dest.name == "images.tar.gz" or dest.parent == CLIP_DIR):
             continue
         if dest.exists() and dest.stat().st_size > 0:

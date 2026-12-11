@@ -261,24 +261,30 @@ def run(exp, df):
 
 
 def run_final(exp, df):
-    """Apmoko ant VISŲ ne-test eilučių, įvertina atidėtą test rinkinį. nn_main išsaugomas į models/main/."""
+    """Apmoko ant VISŲ ne-test eilučių, įvertina atidėtą test rinkinį ir išsaugo svorius:
+    nn_main → models/main/, kiti (pvz. nn_be_nuotrauku) → models/<exp>/ (tas pats formatas, kurį įkelia backend'as)."""
     spec = NN_EXPS[exp]
     t0 = time.time()
     tr_idx, te_idx = df.index[~df["is_test"]], df.index[df["is_test"]]
-    MAIN.mkdir(exist_ok=True)
-    save_to = MAIN / f"{exp}.pt" if exp == "nn_main" else None
+    out_dir = model_dir(exp)
+    out_dir.mkdir(exist_ok=True)
+    save_to = out_dir / "nn_main.pt"
     p = fit_predict(spec, df, tr_idx, te_idx, save_to=save_to)
     np.save(PREDS / f"{exp}__test.npy", p)
     r = metrics(df.loc[te_idx, "y"].values, p)
     save_result({"exp": exp, "eval": "test", "opts": "+".join(sorted(spec["opts"])) + ("+images" if spec["images"] else ""),
                  **r, "sec": round(time.time() - t0)})
     print(f"[{exp}] TEST  MAPE {r['MAPE']:.2f}  MdAPE {r['MdAPE']:.2f}  R2log {r['R2_log']:.3f} ({time.time() - t0:.0f}s)")
-    if save_to:
-        export_state(df, r)
+    export_state(df, r, exp)
 
 
-def export_state(df, test_metrics):
-    """Viskas, ko reikia prognozei be mokymo duomenų perskaičiavimo → models/main/state.joblib."""
+def model_dir(exp):
+    return MAIN if exp == "nn_main" else MAIN.parent / exp
+
+
+def export_state(df, test_metrics, exp="nn_main"):
+    """Viskas, ko reikia prognozei be mokymo duomenų perskaičiavimo → models/<dir>/state.joblib."""
+    out_dir = model_dir(exp)
     import joblib, sklearn, torch
     keep = ["reference", "y", "noise", "type", "title_kind", "location", "loc1", "loc2", "municipality",
             "area_main"]
@@ -286,15 +292,15 @@ def export_state(df, test_metrics):
     state = {"train_df": tr, "vec": TEXT_MODELS.get("vec"), "svd": TEXT_MODELS.get("svd"),
              "tag_vocab": json.loads((PROC / "feature_tags.json").read_text(encoding="utf-8")),
              "prompt_emb": np.load(PROC / "clip_prompt_emb.npy")}
-    joblib.dump(state, MAIN / "state.joblib", compress=3)
-    manifest = {"model": "nn_main", "created": time.strftime("%Y-%m-%d %H:%M"),
+    joblib.dump(state, out_dir / "state.joblib", compress=3)
+    manifest = {"model": exp, "created": time.strftime("%Y-%m-%d %H:%M"),
                 "test": {k: round(float(v), 4) for k, v in test_metrics.items()},
                 "n_train": int(len(tr)), "hp": HP,
                 "versions": {"numpy": np.__version__, "pandas": pd.__version__, "sklearn": sklearn.__version__,
                              "torch": torch.__version__}}
-    (MAIN / "manifest.json").write_text(json.dumps(manifest, indent=2))
-    for f in sorted(MAIN.iterdir()):
-        print(f"  models/main/{f.name:16s} {f.stat().st_size / 2**20:6.1f} MB")
+    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    for f in sorted(out_dir.iterdir()):
+        print(f"  models/{out_dir.name}/{f.name:16s} {f.stat().st_size / 2**20:6.1f} MB")
 
 
 if __name__ == "__main__":

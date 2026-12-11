@@ -15,6 +15,7 @@ prognozė naujam objektui — `models/predict.py`.
 ## Turinys
 
 - [Greita pradžia: prognozė](#greita-pradžia-prognozė)
+- [Svetainė: modeliai, prognozė, palyginimas](#svetainė-modeliai-prognozė-palyginimas)
 - [Repozitorijos struktūra](#repozitorijos-struktūra)
 - [Mokymas](#mokymas)
 - [Pipeline](#pipeline)
@@ -48,8 +49,29 @@ model.predict_one({"location": "Estepona, Costa del Sol", "title": "4 Bedroom De
                   images=["a.jpg", "b.jpg"])
 ```
 
-Nuotraukoms iš failų reikia CLIP ONNX modelio (`python models/download_data.py --no-images` jį parsisiunčia).
+Nuotraukoms iš failų reikia CLIP ONNX modelio (`python models/download_data.py --clip` jį parsisiunčia; Docker vaizde jau įdėtas).
 Laukų aprašymas ir rezultato formatas — [models/README.md](models/README.md#prognozė-inference).
+
+## Svetainė: modeliai, prognozė, palyginimas
+
+```bash
+docker compose up --build                       # tik svetainė → http://localhost:8000
+docker compose --profile models up --build      # pirma apmokomi abu tinklai, tada paleidžiama svetainė
+```
+
+Reikia tik Docker (Compose v2.20+). Pirmas build'as trunka kelias minutes: sukompiliuojamas frontend'as,
+įdiegiamas PyTorch (CPU) ir parsisiunčiamas CLIP vaizdo modelis (~335 MB), todėl prognozė su nuotraukomis
+veikia iškart. Kitas prievadas: `PORT=8080 docker compose up`. Greitesnis mokymas be 5-fold CV:
+`TRAIN_ARGS=--no-cv docker compose --profile models up --build` (be CV ~10 min, su CV ~40 min CPU).
+
+Be Docker: `./serve.sh` (paruošia .venv, sukompiliuoja frontend'ą, paleidžia serverį) arba `./dev.sh`
+(FastAPI --reload + Vite). Nuotraukoms lokaliai: `python models/download_data.py --clip`.
+
+React + Vite + TypeScript su IBM Carbon Design System, backend'as — FastAPI ([backend/README.md](backend/README.md)).
+Vienas puslapis (lietuvių k.) su sekcijomis: **Modeliai** (du dideli blokai — NN su nuotraukomis ir NN be
+nuotraukų, jų veikimas ir gyva test statistika), **Duomenys** (kaip apdoroti), **Požymiai** (kiek ir kaip gauti),
+**Prognozė** pasirinktu tinklu su paaiškinimu ir **Palyginimas** (abu tinklai + kitos grupės Random Forest atskaitai)
+([frontend/README.md](frontend/README.md)).
 
 ## Repozitorijos struktūra
 
@@ -66,7 +88,8 @@ Laukų aprašymas ir rezultato formatas — [models/README.md](models/README.md#
 │   ├── nn.py                  # neuroninis tinklas: mokymas, CV, svorių išsaugojimas
 │   ├── predict.py             # prognozė naujam objektui
 │   ├── clip/                  # CLIP ONNX modeliai (ne git'e) + tokenizerio žodynas
-│   └── main/                  # ★ apmokyti svoriai + būsena prognozei (nn_main.pt, state.joblib, manifest.json)
+│   ├── main/                  # ★ NN su nuotraukomis: svoriai + būsena prognozei (nn_main.pt, state.joblib, manifest.json)
+│   └── nn_be_nuotrauku/       # NN be nuotraukų (tas pats formatas) — palyginimui ir svetainei
 │
 ├── data/
 │   ├── raw/                   # properties.csv, descriptions.tar.gz, readme.txt (images.tar.gz — ne git'e)
@@ -76,8 +99,10 @@ Laukų aprašymas ir rezultato formatas — [models/README.md](models/README.md#
 ├── reports/results.csv        # neuroninio tinklo CV ir test rezultatai
 ├── experiments/               # VISOS ankstesnės versijos ir jų rezultatai (v1, v2, v3 ansamblis)
 │
-├── backend/                   # FastAPI servisas (kuriamas)
-└── frontend/                  # vartotojo sąsaja (kuriama)
+├── docker-compose.yml, Dockerfile.web   # svetainė per Docker (docker compose up)
+├── serve.sh, dev.sh           # svetainės paleidimas be Docker (produkcinis / kūrimo)
+├── backend/                   # FastAPI servisas: API + frontend pateikimas, testai
+└── frontend/                  # React + Vite + TypeScript, IBM Carbon (White)
 ```
 
 ## Mokymas
@@ -117,14 +142,12 @@ perskaičiuojant nuotraukų požymius arba prognozuojant su naujomis nuotraukomi
 ### Docker
 
 ```bash
-docker build -t nt-kainos .                                   # vieną kartą
-docker run --rm -v "${PWD}:/app" nt-kainos                    # PowerShell; mokymas (run_all.py --skip-images)
-docker run --rm -v "$(pwd):/app" nt-kainos                    # Linux / macOS
-docker run --rm -v "${PWD}:/app" nt-kainos python models/predict.py --json examples/objektas.json
+docker compose --profile models up --build    # mokymas (run_all.py --skip-images) + svetainė
+docker compose run --rm models python models/predict.py --json examples/objektas.json
 ```
 
-Su `-v` rezultatai (`models/main/`, `reports/`, `analysis/`) atsiranda jūsų aplanke. Docker Desktop →
-Settings → Resources: bent 4 GB RAM.
+Rezultatai (`models/main/`, `models/nn_be_nuotrauku/`, `reports/`, `analysis/`) įrašomi į jūsų projekto aplanką.
+Docker Desktop → Settings → Resources: bent 4 GB RAM.
 
 ## Pipeline
 
@@ -187,9 +210,9 @@ Visi žingsniai tęsiami po nutrūkimo (išsaugomi tarpiniai rezultatai).
 | Modelis | CV MAPE (5-fold) | Test MAPE | Test MdAPE | Test R² (log) |
 |---|---|---|---|---|
 | **NN su nuotraukomis (`nn_main`, main)** | **24,38 %** | **24,15 %** | **17,55 %** | 0,845 |
-| NN be nuotraukų (`nn_be_nuotrauku`) | 25,24 % | 25,41 % | 18,47 % | 0,826 |
+| NN be nuotraukų (`nn_be_nuotrauku`) | 25,24 % | 25,60 % | 18,65 % | 0,834 |
 
-Nuotraukų požymiai sumažina paklaidą 1,3 p. p. (test) / 0,9 p. p. (CV), labiausiai butų segmente (19,2 → 17,8 %). Test MAPE pagal segmentą: butai 17,8 %, namai 23,3 %, sklypai 44,3 %, komercinės / kita 53,7 %; 56 % prognozių patenka į ±20 % nuo tikros kainos.
+Nuotraukų požymiai sumažina paklaidą 1,45 p. p. (test) / 0,9 p. p. (CV): butai 19,0 → 17,8 %, namai 25,0 → 23,3 %, komercinės / kita 57,4 → 53,7 %; 54 % test objektų prognozė su nuotraukomis tikslesnė. Test MAPE pagal segmentą: butai 17,8 %, namai 23,3 %, sklypai 44,3 %, komercinės / kita 53,7 %; 56 % prognozių patenka į ±20 % nuo tikros kainos.
 
 Iš nuotraukų požymių kainai svarbiausi: golfo aplinka, vonios ir virtuvės nuotraukų dalis, interjero kokybė (prabangi svetainė, moderni virtuvė, marmurinė vonia), jūros vaizdas; tinklo dėmesio šaka per nuotraukų embedding'us — +5,3 p. p. MAPE, jei ją sugadinti. Paklaida pagal segmentą, požymių svarba (kurie
 nuotraukų objektai labiausiai lemia kainą) ir kiti grafikai — **[analysis/RESULTS.md](analysis/RESULTS.md)**.

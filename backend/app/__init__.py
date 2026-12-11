@@ -1,0 +1,1 @@
+# Needed for fastapi backend to work
