@@ -48,7 +48,27 @@ def kmeans_rgb(X: np.ndarray, k: int = K, seed: int = 0):
     return C, frac
 
 
-def palette_features(path: str) -> dict | None:
+def color_group(r: float, g: float, b: float) -> str | None:
+    """K-means centras (RGB 0..1) → fiksuota spalvų grupė (None — nepriskirta, pvz. geltona / violetinė)."""
+    h, s, v = colorsys.rgb_to_hsv(r, g, b)
+    hd = h * 360
+    if v < 0.25:
+        return "dark"
+    if s < 0.15 and v > 0.8:
+        return "white"
+    if s < 0.15:
+        return "gray"
+    if 170 <= hd <= 250:
+        return "blue"           # baseinas, jūra, dangus
+    if 70 <= hd < 170:
+        return "green"          # sodas, augmenija
+    if hd < 50 or hd >= 330:
+        return "warm"           # medis, terakota, smėlis
+    return None
+
+
+def palette_details(path: str) -> dict | None:
+    """Vienos nuotraukos paletė: 5 K-means centrai (hex + dalis + grupė) ir modelio požymiai (`features`)."""
     try:
         img = Image.open(path).convert("RGB").resize((THUMB, THUMB))
     except Exception:
@@ -56,26 +76,24 @@ def palette_features(path: str) -> dict | None:
     px = np.asarray(img).reshape(-1, 3)
     C, frac = kmeans_rgb(px, seed=len(path))
     f = dict(blue=0.0, green=0.0, white=0.0, dark=0.0, warm=0.0, gray=0.0)
+    swatches = []
     for (r, g, b), w in zip(C / 255.0, frac):
-        h, s, v = colorsys.rgb_to_hsv(r, g, b)
-        hd = h * 360
-        if v < 0.25:
-            f["dark"] += w
-        elif s < 0.15 and v > 0.8:
-            f["white"] += w
-        elif s < 0.15:
-            f["gray"] += w
-        elif 170 <= hd <= 250:
-            f["blue"] += w          # baseinas, jūra, dangus
-        elif 70 <= hd < 170:
-            f["green"] += w         # sodas, augmenija
-        elif hd < 50 or hd >= 330:
-            f["warm"] += w          # medis, terakota, smėlis
+        grp = color_group(r, g, b)
+        if grp:
+            f[grp] += w
+        rgb = np.clip(np.rint(np.array([r, g, b]) * 255), 0, 255).astype(int)
+        swatches.append({"hex": "#{:02x}{:02x}{:02x}".format(*rgb), "share": float(w), "group": grp})
     hsv = np.asarray(img.convert("HSV")).reshape(-1, 3) / 255.0
     f["brightness"] = float(hsv[:, 2].mean())
     f["saturation"] = float(hsv[:, 1].mean())
     f["contrast"] = float(hsv[:, 2].std())
-    return f
+    swatches.sort(key=lambda x: -x["share"])
+    return {"features": f, "swatches": swatches}
+
+
+def palette_features(path: str) -> dict | None:
+    d = palette_details(path)
+    return d["features"] if d else None
 
 
 def process_property(item):

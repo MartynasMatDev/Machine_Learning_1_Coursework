@@ -21,7 +21,7 @@ WORKDIR /app
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 MPLCONFIGDIR=/tmp/mpl
 COPY requirements.txt req/requirements.txt
 COPY backend/requirements.txt req/backend.txt
-RUN pip install torch --index-url https://download.pytorch.org/whl/cpu \
+RUN pip install "torch==2.15.0" --index-url https://download.pytorch.org/whl/cpu \
     && pip install -r req/requirements.txt -r req/backend.txt
 RUN useradd -m app && install -d -o app -g app /app/data /app/models
 COPY --chown=app:app models/ models/

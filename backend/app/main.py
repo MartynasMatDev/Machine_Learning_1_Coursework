@@ -140,7 +140,8 @@ def _result(item: dict, images=None, model: str = "nn_main") -> dict:
     exp = service.explain(item, images, used)
     return {"model": used, "requested_model": model, "fallback": used != model,
             "prediction": {k: pred[k] for k in ("price", "price_low", "price_high", "type")},
-            "image_highlights": service.highlights(pred["image_features"]) if images else None, "explain": exp,
+            "image_highlights": service.highlights(pred["image_features"]) if images else None,
+            "color_palette": service.color_summary(images), "explain": exp,
             "used_images": int(len(images["emb"])) if images else 0}
 
 
@@ -176,7 +177,7 @@ def predict_images(data: str = Form(...), images: list[UploadFile] = File(defaul
         return _result(item, model=model)
     limit = int(settings.max_image_mb * 2**20)
     with tempfile.TemporaryDirectory(prefix="nt_img_") as tmp:
-        paths = []
+        paths, names = [], []
         for i, f in enumerate(images):
             ext = Path(f.filename or "").suffix.lower()
             if (f.content_type or "").lower() not in IMAGE_TYPES and ext not in IMAGE_EXT:
@@ -187,7 +188,8 @@ def predict_images(data: str = Form(...), images: list[UploadFile] = File(defaul
             if dest.stat().st_size > limit:
                 raise HTTPException(413, f"Nuotrauka per didelė (> {settings.max_image_mb:g} MB)")
             paths.append(str(dest))
-        enc = service.encode_images(paths)
+            names.append(f.filename or f"{i + 1}")
+        enc = service.encode_images(paths, names)
     if not len(enc["emb"]):
         raise HTTPException(422, "Nepavyko nuskaityti nė vienos nuotraukos")
     return _result(item, enc, model)

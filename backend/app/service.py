@@ -234,16 +234,38 @@ class ModelService:
         return int(rng.choice(idx))
 
     # ------------------------------------------------------------ prognozė
-    def encode_images(self, paths: list[str]) -> dict:
-        """Nuotraukų failai → {"emb": (n, 512), "colors": {...}} (CLIP ONNX + K-means paletė), vieną kartą."""
+    def encode_images(self, paths: list[str], names: list[str] | None = None) -> dict:
+        """Nuotraukų failai → {"emb": (n, 512), "colors": {...}, "palettes": [...]} (CLIP ONNX + K-means paletė)."""
         from img_clip import embed_paths, session
-        from img_colors import process_property
+        from img_colors import process_property, palette_details, MAX_IMGS
         with self.lock:
             if self.predictor._clip_sess is None:
                 self.predictor._clip_sess = session("clip_vision.onnx")
             emb = embed_paths(paths, self.predictor._clip_sess)
         colors = {k: v for k, v in process_property(("new", paths)).items() if k != "reference"}
-        return {"emb": np.asarray(emb, np.float16), "colors": colors}
+        # tos pačios paletės, iš kurių gauti `colors` (modelis naudoja pirmas MAX_IMGS nuotraukų)
+        palettes = []
+        for i, p in enumerate(paths[:MAX_IMGS]):
+            d = palette_details(p)
+            if d:
+                palettes.append({"index": i, "name": (names or [None] * len(paths))[i], "swatches": d["swatches"],
+                                 **{k: round(float(v), 4) for k, v in d["features"].items()}})
+        return {"emb": np.asarray(emb, np.float16), "colors": colors, "palettes": palettes,
+                "n_images": len(paths), "max_color_images": MAX_IMGS}
+
+    @staticmethod
+    def color_summary(images: dict) -> dict | None:
+        """Paletės atsakymui: kiekvienos nuotraukos 5 spalvos + objekto vidurkiai (`col_*_mean`), kuriuos mato modelis."""
+        if not images or not images.get("palettes"):
+            return None
+        c = images.get("colors") or {}
+        groups = ["blue", "green", "white", "warm", "gray", "dark"]
+        return {"images": images["palettes"],
+                "groups": {g: round(float(c.get(f"col_{g}_mean", 0.0)), 4) for g in groups},
+                "brightness": c.get("col_brightness_mean"), "saturation": c.get("col_saturation_mean"),
+                "contrast": c.get("col_contrast_mean"),
+                "n_images": images.get("n_images", len(images["palettes"])),
+                "max_images": images.get("max_color_images")}
 
     def resolve(self, model_id: str | None) -> str:
         """Prašomas modelis, jei jo svoriai įkelti, kitaip — pagrindinis."""

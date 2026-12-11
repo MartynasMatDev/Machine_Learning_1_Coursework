@@ -1,20 +1,35 @@
 .git
+.gitignore
 .idea
 .vscode
 .venv
 venv
 **/__pycache__
+**/*.py[cod]
+**/*.part
+Dockerfile
+.dockerignore
 
 # Dideli failai — jei reikia, prijunkite projektą kaip volume (-v)
 data/raw/images.tar.gz
 data/raw/images
 data/processed/clip_parts
+data/processed/clip_done_*.txt
 data/processed/preds
 data/processed/nn/clip_img_emb.npy
 data/processed/images_index.json
 data/processed/colors_partial.jsonl
+data/processed/text_tfidf.joblib
 models/clip/*.onnx
-experiments
 analysis/figures
+reports/figures
 frontend
 backend
+
+# experiments/: paliekami tik maži failai (ensemble.json, results.csv) —
+# analysis/results_analysis.py juos naudoja palyginimo grafikui (res_01)
+experiments/*/models
+experiments/*/preds*
+experiments/*/figures
+experiments/*/code
+experiments/optuna_lgb.db*

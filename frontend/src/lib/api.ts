@@ -75,6 +75,34 @@ export interface ImageHighlights {
   quality_index: number | null;
 }
 
+export type ColorGroup = "blue" | "green" | "white" | "warm" | "gray" | "dark";
+
+export interface ColorSwatch {
+  hex: string;
+  share: number;
+  group: ColorGroup | null;
+}
+
+export interface ImagePalette {
+  index: number;
+  name: string | null;
+  swatches: ColorSwatch[];
+  brightness: number;
+  saturation: number;
+  contrast: number;
+}
+
+/** K-means (K = 5) spalvų paletės, iš kurių gauti modelio `col_*` požymiai */
+export interface ColorPalette {
+  images: ImagePalette[];
+  groups: Record<ColorGroup, number>;
+  brightness: number | null;
+  saturation: number | null;
+  contrast: number | null;
+  n_images: number;
+  max_images: number | null;
+}
+
 export interface PropertyInput {
   location: string;
   title: string;
@@ -92,6 +120,7 @@ export interface PredictResult {
   fallback: boolean;
   prediction: { price: number; price_low: number; price_high: number; type: string };
   image_highlights: ImageHighlights | null;
+  color_palette?: ColorPalette | null;
   explain: {
     price: number;
     tags: { tag: string; delta: number; delta_pct: number }[];

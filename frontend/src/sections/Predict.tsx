@@ -12,6 +12,7 @@ import { useOptions } from "../lib/useApi";
 import { AreaCurve, Diverging } from "../components/charts";
 import { ErrorBlock, Loading, Panel, SectionHead } from "../components/common";
 import { ImageHighlightsView } from "../components/ImageHighlights";
+import { ColorPaletteView } from "../components/ColorPalette";
 
 interface FormState {
   location: string; kind: string; bedrooms: string; bathrooms: string; indoor: string; outdoor: string;
@@ -56,6 +57,7 @@ export default function Predict({ model, onModel }: { model: string; onModel: (i
   const [version, setVersion] = useState(0);            // perkuria nevaldomus Carbon laukus (pavyzdys / išvalymas)
   const [files, setFiles] = useState<File[]>([]);
   const [result, setResult] = useState<PredictResult | null>(null);
+  const [resultThumbs, setResultThumbs] = useState<string[]>([]);   // prognozei išsiųstų nuotraukų peržiūros
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
@@ -64,6 +66,7 @@ export default function Predict({ model, onModel }: { model: string; onModel: (i
   useEffect(() => store.set("predict.form", JSON.stringify(form)), [form]);
   const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
+  useEffect(() => () => resultThumbs.forEach((u) => URL.revokeObjectURL(u)), [resultThumbs]);
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
   const reset = (f: FormState) => { setForm(f); setVersion((v) => v + 1); };
 
@@ -82,7 +85,10 @@ export default function Predict({ model, onModel }: { model: string; onModel: (i
     setBusy(true);
     setError(null);
     try {
-      setResult(await api.predict(toInput(form), o.images_enabled && usesPhotos ? files : [], ctrl.signal, current));
+      const sent = o.images_enabled && usesPhotos ? files : [];
+      const r = await api.predict(toInput(form), sent, ctrl.signal, current);
+      setResult(r);
+      setResultThumbs(sent.map((f) => URL.createObjectURL(f)));
     } catch (e) {
       if ((e as Error).name !== "AbortError") setError(e as ApiError);
     } finally {
@@ -211,6 +217,13 @@ export default function Predict({ model, onModel }: { model: string; onModel: (i
                     )}
                     {result.image_highlights && (
                       <Panel title={t("pr.imgfeat")}><ImageHighlightsView h={result.image_highlights} /></Panel>
+                    )}
+                    {result.color_palette && (
+                      <Panel title={lang === "lt" ? "Spalvų paletė" : "Colour palette"}
+                        sub={lang === "lt" ? "K-means (K = 5) kiekvienai nuotraukai — iš jų gaunami modelio spalvų požymiai"
+                          : "K-means (K = 5) per photo — the model's colour features are derived from these"}>
+                        <ColorPaletteView p={result.color_palette} thumbs={resultThumbs} />
+                      </Panel>
                     )}
                   </>
                 )}
